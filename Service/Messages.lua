@@ -100,16 +100,16 @@ end
 
 -- must be called from a click: public chat requires a hardware event
 function Messages:PostAd()
-  if not ns.Settings.db.enabled then self.Print("Pausiert – Werbung wird nicht gepostet.") return end
+  if not ns.Settings.db.enabled then self.Print("Pausiert: Werbung wird nicht gepostet.") return end
   local msg = self:BuildAd()
-  if not msg then self.Print("Kein Service aktiv – nichts zu posten.") return end
+  if not msg then self.Print("Kein Service aktiv: nichts zu posten.") return end
   msg = Clip(msg)
   local id = FindChannel()
   if id then
     SendChat(msg, "CHANNEL", nil, id)
   else
     SendChat(msg, "YELL")
-    self.Print("Kein Handelschannel gefunden – stattdessen geschrien.")
+    self.Print("Kein Handelschannel gefunden: stattdessen geschrien.")
   end
 end
 
@@ -128,8 +128,13 @@ local function Offer(d)
   return (de and ("Portal nach " .. d.name) or ("Portal to " .. d.en)) .. ": " .. (pp or (de and "Trinkgeld" or "tips"))
 end
 
-local function Whisper(text, target)
+-- set for the session once the client refused an automatic whisper
+local whispersBlocked = false
+
+-- clicked: the whisper follows the mage's click, which the client still allows
+local function Whisper(text, target, clicked)
   if not ns.Settings.db.enabled then return end
+  if whispersBlocked and not clicked then return end
   text = text and text:match("^%s*(.-)%s*$")
   if text and text ~= "" and target then
     local ok, err = pcall(SendChat, Clip(text), "WHISPER", nil, target)
@@ -137,18 +142,24 @@ local function Whisper(text, target)
   end
 end
 
-function Messages:Greet(target, d)
+function Messages:BlockWhispers()
+  if whispersBlocked then return end
+  whispersBlocked = true
+  self.Print("Der Client blockiert automatisches Flüstern. Begrüßung und Abschied entfallen.")
+end
+
+function Messages:Greet(target, d, clicked)
   local s = ns.Settings.db
   Whisper(Fill(s.greetText, {
     name = Ambiguate(target, "none"),
     angebot = Offer(d),
     ziel = d.service and (s.german and "Wasser" or "Water") or (s.german and d.name or d.en),
     preis = self:PriceText(d.service and s.waterPrice or s.portalPrice) or "",
-  }), target)
+  }), target, clicked)
 end
 
-function Messages:AskCity(target)
-  Whisper(ns.Settings.db.german and "Welche Stadt brauchst du?" or "Which city do you need?", target)
+function Messages:AskCity(target, clicked)
+  Whisper(ns.Settings.db.german and "Welche Stadt brauchst du?" or "Which city do you need?", target, clicked)
 end
 
 function Messages:Bye(target)

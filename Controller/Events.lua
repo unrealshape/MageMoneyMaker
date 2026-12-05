@@ -104,6 +104,24 @@ function handlers.UNIT_NAME_UPDATE(unit)
   if unit:match("^party%d+$") or unit:match("^raid%d+$") then Events:Changed() end
 end
 
+-- the client refuses protected calls without a hardware event; reported once per function
+local refusedOnce = {}
+
+local function OnActionRefused(addon, fn)
+  if IsSecret(addon) or IsSecret(fn) or addon ~= ADDON or type(fn) ~= "string" then return end
+  if fn:find("Invite", 1, true) and not fn:find("Uninvite", 1, true) then
+    Inviter:BlockInvites()
+  elseif fn:find("SendChatMessage", 1, true) then
+    ns.Messages:BlockWhispers()
+  elseif not refusedOnce[fn] then
+    refusedOnce[fn] = true
+    Print("Der Client hat " .. fn .. " abgelehnt.")
+  end
+end
+
+handlers.ADDON_ACTION_BLOCKED = OnActionRefused
+handlers.ADDON_ACTION_FORBIDDEN = OnActionRefused
+
 local frame = CreateFrame("Frame")
 
 frame:SetScript("OnEvent", function(_, event, ...)

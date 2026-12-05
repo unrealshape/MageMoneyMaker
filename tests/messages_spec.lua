@@ -121,6 +121,21 @@ test("a failed whisper is reported in debug mode", function()
   has(w.printed[#w.printed], "Flüstern fehlgeschlagen")
 end)
 
+local function postNotice(opts, paused)
+  local w = Wow.boot(opts)
+  if paused then w:slash("off") end
+  w.state.hardware = true
+  MageMoneyMaker.Messages:PostAd()
+  w.state.hardware = false
+  return w.printed[#w.printed]
+end
+
+test("advert notices use plain punctuation", function()
+  eq(postNotice({ known = {} }), "|cff66ccffMoneyMaker|r: Kein Service aktiv: nichts zu posten.")
+  eq(postNotice({ channels = {} }), "|cff66ccffMoneyMaker|r: Kein Handelschannel gefunden: stattdessen geschrien.")
+  eq(postNotice(nil, true), "|cff66ccffMoneyMaker|r: Pausiert: Werbung wird nicht gepostet.")
+end)
+
 local function postAd(channels)
   local w = Wow.boot({ channels = channels })
   w:click(w:byText("Werbung posten"))

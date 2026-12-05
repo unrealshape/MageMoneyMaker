@@ -18,11 +18,19 @@ Inviter.MAX_PER_MINUTE = 10
 
 local CONVERTING = "Gruppe wird Schlachtzug"
 local LIMITED = "Limit " .. Inviter.MAX_PER_MINUTE .. " pro Minute"
+local REFUSED = "Client blockiert"
 
 local recent = {}
 local playerName
 local lastGroupSize = 0
 local loggedIn = false
+
+-- set for the session once the client refused an automatic invite
+local invitesBlocked = false
+-- the last automatic invite: a refusal can arrive after the call returned
+local lastSender, lastMsg, lastDest
+-- "auto" or "click" while the invite call runs; a refusal inside it cancels that invite
+local calling, refusedNow = nil, false
 
 -- times of the last automatic invites, the oldest at nextSlot; filled once so that
 -- counting allocates nothing
@@ -75,22 +83,30 @@ function Inviter:Start()
   loggedIn = true
 end
 
--- a click on "Einladen" is the mage's decision, so it is neither limited nor counted
-local function Invite(sender, short, d, s, clicked)
+-- a click on "Einladen" is the mage's decision, so it is neither limited nor counted;
+-- returns false when the client refused the call while it ran
+local function Invite(sender, short, d, s, clicked, msg)
   local now = GetTime()
   recent[sender] = now
-  if not clicked then CountInvite(now) end
+  if not clicked then
+    CountInvite(now)
+    lastSender, lastMsg, lastDest = sender, msg, d
+  end
+  calling, refusedNow = clicked and "click" or "auto", false
   InviteFn(sender)
+  calling = nil
+  if refusedNow then return false end
   local known = Buyers:Remember(sender, d)
   ns.Requests:Dismiss(sender)
   Messages.Print(short .. " -> " .. Buyers.DestLabel(known) .. " eingeladen")
   if s.whisperPrice then
     if not known then
-      Messages:AskCity(sender)
+      Messages:AskCity(sender, clicked)
     elseif d or Availability:IsActive(known) then
-      Messages:Greet(sender, known)
+      Messages:Greet(sender, known, clicked)
     end
   end
+  return true
 end
 
 function Inviter:OnChat(event, msg, sender)
@@ -143,7 +159,9 @@ function Inviter:OnChat(event, msg, sender)
 
   -- a recognized buyer who cannot be invited right now waits on the request list
   local ok, why
-  if OverLimit(now) then
+  if invitesBlocked then
+    ok, why = false, REFUSED
+  elseif OverLimit(now) then
     ok, why = false, LIMITED
   else
     ok, why = CanInvite()
@@ -153,7 +171,7 @@ function Inviter:OnChat(event, msg, sender)
     ns.Requests:Add(sender, msg, d)
     return
   end
-  Invite(sender, short, d, s)
+  Invite(sender, short, d, s, false, msg)
 end
 
 -- runs from the "Einladen" click; no cooldown check, the mage decided
@@ -174,8 +192,25 @@ function Inviter:InviteRequest(sender)
   -- a destination switched off since the request is asked for again
   local d = ns.Requests:Dest(sender)
   if d and not Availability:IsActive(d) then d = nil end
-  Invite(sender, short, d, s, true)
-  return "invited"
+  return Invite(sender, short, d, s, true) and "invited" or "refused"
+end
+
+-- the client refused an invite: from now on every buyer waits on the request list for a click
+function Inviter:BlockInvites()
+  if calling then refusedNow = true end
+  -- a refused click keeps its own request; the last automatic invite is the refused one
+  if calling ~= "click" and lastSender then
+    local short = Ambiguate(lastSender, "none")
+    if not (UnitInParty(short) or UnitInRaid(short)) then
+      recent[lastSender] = nil
+      local known = Buyers:Forget(lastSender)
+      ns.Requests:Add(lastSender, lastMsg, lastDest or known)
+    end
+    lastSender, lastMsg, lastDest = nil, nil, nil
+  end
+  if invitesBlocked then return end
+  invitesBlocked = true
+  Messages.Print("Der Client blockiert automatische Einladungen. Käufer stehen ab jetzt unter Anfragen: ein Klick lädt sie ein.")
 end
 
 function Inviter:OnRoster()

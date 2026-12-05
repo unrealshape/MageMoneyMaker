@@ -37,6 +37,16 @@ function Buyers:Has(sender)
   return entries[Ambiguate(sender, "none")] ~= nil
 end
 
+-- a refused invite never reached the buyer, so answers must not count as answers to it;
+-- returns the destination known so far
+function Buyers:Forget(sender)
+  if IsSecret(sender) or not sender then return nil end
+  local key = Ambiguate(sender, "none")
+  local entry = entries[key]
+  entries[key] = nil
+  return entry and entry.dest or nil
+end
+
 -- true when msg answered an open invite or came from a joined buyer: the caller must not
 -- invite again, and the greeting for the newly named destination is already sent
 function Buyers:Learn(sender, msg)

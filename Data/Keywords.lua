@@ -16,6 +16,8 @@ ns.Keywords = {
     "guild", "gilde", "recruit", "recruiting", "tank", "healer", "heal", "dps",
     "lfm", "lfg", "all cities", "alle städte", "tips", "trinkgeld", "boost",
     "vk", "lfw", "lf work", "for hire",
+    -- closing phrase of the default greeting, so another copy of this addon is not triggered
+    "open trade",
   },
   -- sellers ask for whispers, but so do buyers: these count only without a strong buy word
   softJunk = { "whisper", "pst", "w me", "flüster", "flüstere", "flüstert" },

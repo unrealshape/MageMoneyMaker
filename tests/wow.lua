@@ -383,6 +383,20 @@ function Instance:session()
   return result
 end
 
+-- calls of key ("InviteUnit", "SendChatMessage", "ConvertToRaid") without a hardware event are
+-- refused from now on; with later the event waits for Instance:flush
+function Instance:refuse(key, later, event)
+  self.refusals = self.refusals or {}
+  self.queued = self.queued or {}
+  self.refusals[key] = { later = later, event = event or "ADDON_ACTION_BLOCKED" }
+end
+
+function Instance:flush()
+  local queued = self.queued or {}
+  self.queued = {}
+  for _, event in ipairs(queued) do self:fire(unpack(event)) end
+end
+
 local function install(w, opts)
   local state = w.state
 
@@ -571,6 +585,32 @@ local function install(w, opts)
         if item then return { price = item.price, stackCount = item.stack } end
       end,
     }
+  end
+
+  -- the client refuses a protected call without a hardware event silently: no Lua error,
+  -- ADDON_ACTION_BLOCKED instead, while the call runs or later (Instance:refuse, Instance:flush)
+  local function refusable(key, prefix, fn)
+    return function(...)
+      local how = w.refusals and w.refusals[key]
+      if how and not state.hardware then
+        local event = { how.event, ADDON, prefix .. key .. "()" }
+        if how.later then
+          w.queued[#w.queued + 1] = event
+        else
+          w:fire(unpack(event))
+        end
+        return
+      end
+      return fn(...)
+    end
+  end
+  if opts.api == "legacy" then
+    InviteUnit = refusable("InviteUnit", "", InviteUnit)
+    SendChatMessage = refusable("SendChatMessage", "", SendChatMessage)
+  else
+    C_PartyInfo.InviteUnit = refusable("InviteUnit", "C_PartyInfo.", C_PartyInfo.InviteUnit)
+    C_PartyInfo.ConvertToRaid = refusable("ConvertToRaid", "C_PartyInfo.", C_PartyInfo.ConvertToRaid)
+    C_ChatInfo.SendChatMessage = refusable("SendChatMessage", "C_ChatInfo.", C_ChatInfo.SendChatMessage)
   end
 end
 

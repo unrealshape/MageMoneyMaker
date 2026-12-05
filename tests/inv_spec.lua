@@ -342,7 +342,7 @@ test("paused: nothing automatic, bookkeeping continues", function()
   MageMoneyMaker.Messages:PostAd()
   w.state.hardware = false
   eq(#w.sent, 0); eq(#w.blocked, 0)
-  has(w.printed[#w.printed], "Pausiert – Werbung wird nicht gepostet.")
+  has(w.printed[#w.printed], "Pausiert: Werbung wird nicht gepostet.")
   w:slash("on")
   eq(R():Count(), 0)
 end)
@@ -767,4 +767,122 @@ test("the click converts a full party too and asks for a second click", function
   w:advance(1)
   eq(MageMoneyMaker.Inviter:InviteRequest("Ann"), "invited")
   eq(w.invites, { "Ann" })
+end)
+
+local INVITES_OFF = "Der Client blockiert automatische Einladungen. Käufer stehen ab jetzt unter Anfragen: ein Klick lädt sie ein."
+local WHISPERS_OFF = "Der Client blockiert automatisches Flüstern. Begrüßung und Abschied entfallen."
+
+-- the request list button runs inside a hardware event
+local function clickInvite(w, name)
+  w.state.hardware = true
+  local result = MageMoneyMaker.Inviter:InviteRequest(name)
+  w.state.hardware = false
+  return result
+end
+
+test("a refused invite moves the buyer and all later buyers to the request list", function()
+  local w = Wow.boot()
+  w:refuse("InviteUnit")
+  whisper(w, "org", "Ann")
+  eq(w.invites, {})
+  eq(rowOf("Ann"), { "Ann", "ORG" })
+  eq(#w.sent, 0)
+  eq(linesWith(w, " -> "), 0)
+  eq(B():Label("Ann"), nil)
+  whisper(w, "inv", "Bob")
+  channel(w, "wtb port uc", "Cid")
+  eq({ rowOf("Bob"), rowOf("Cid") }, { { "Bob" }, { "Cid", "UC" } })
+  eq(linesWith(w, INVITES_OFF), 1)
+  -- the refused buyer has no cooldown mark, so a new wish replaces the request at once
+  whisper(w, "uc pls", "Ann")
+  eq(rowOf("Ann"), { "Ann", "UC" })
+  eq(clickInvite(w, "Ann"), "invited")
+  eq(w.invites, { "Ann" })
+  eq(w.sent, { { "Hi Ann! Portal to Undercity: 1g. Please open trade once you're in the group.", "WHISPER", nil, "Ann" } })
+  eq(B():Label("Ann"), "Unterstadt")
+end)
+
+test("a refusal that arrives later still moves the buyer to the request list", function()
+  local w = Wow.boot()
+  w:refuse("InviteUnit", true)
+  whisper(w, "inv", "Ann")
+  eq(w.sent, { { ASK, "WHISPER", nil, "Ann" } })
+  w:flush()
+  eq(rowOf("Ann"), { "Ann" })
+  eq(B():Label("Ann"), nil)
+  eq(linesWith(w, INVITES_OFF), 1)
+  whisper(w, "org", "Ann")
+  eq(rowOf("Ann"), { "Ann", "ORG" })
+  eq(#w.sent, 1)
+  eq(w.invites, {})
+end)
+
+test("only refusals of this addon count, forbidden ones too", function()
+  local w = Wow.boot()
+  w:fire("ADDON_ACTION_BLOCKED", "OtherAddon", "C_PartyInfo.InviteUnit()")
+  whisper(w, "org", "Ann")
+  eq(w.invites, { "Ann" })
+
+  w = Wow.boot()
+  w:fire("ADDON_ACTION_FORBIDDEN", "MageMoneyMaker", "InviteUnit()")
+  whisper(w, "org", "Bob")
+  eq(w.invites, {})
+  eq(rowOf("Bob"), { "Bob", "ORG" })
+  eq(linesWith(w, INVITES_OFF), 1)
+end)
+
+test("a refused whisper stops automatic whispers, clicks still whisper", function()
+  local w = Wow.boot()
+  w:refuse("SendChatMessage")
+  whisper(w, "org", "Ann")
+  whisper(w, "inv", "Bob")
+  eq(w.invites, { "Ann", "Bob" })
+  w.state.trade.name = "Ann"
+  w:fire("TRADE_SHOW")
+  w.state.trade.money = 10000
+  w:fire("TRADE_MONEY_CHANGED")
+  w:fire("UI_INFO_MESSAGE", 1, ERR_TRADE_COMPLETE)
+  eq(#w.sent, 0)
+  eq(linesWith(w, WHISPERS_OFF), 1)
+  channel(w, "lf mage", "Cid")
+  eq(clickInvite(w, "Cid"), "invited")
+  eq(w.sent, { { ASK, "WHISPER", nil, "Cid" } })
+  eq(linesWith(w, WHISPERS_OFF), 1)
+end)
+
+test("other refused functions are reported once each", function()
+  local w = Wow.boot({ members = others(4) })
+  w:db().settings.autoRaid = true
+  w:refuse("ConvertToRaid")
+  whisper(w, "org", "Ann")
+  whisper(w, "org", "Bob")
+  w:advance(1)
+  whisper(w, "org", "Cid")
+  eq(w.invites, {})
+  eq(w.raidConversions, 0)
+  eq(R():Count(), 3)
+  eq(linesWith(w, "Der Client hat C_PartyInfo.ConvertToRaid() abgelehnt."), 1)
+  w:fire("ADDON_ACTION_BLOCKED", "MageMoneyMaker", "UNKNOWN()")
+  w:fire("ADDON_ACTION_FORBIDDEN", "MageMoneyMaker", "UNKNOWN()")
+  eq(linesWith(w, "Der Client hat UNKNOWN() abgelehnt."), 1)
+  w:fire("ADDON_ACTION_BLOCKED", "MageMoneyMaker", "C_PartyInfo.UninviteUnit()")
+  eq(linesWith(w, INVITES_OFF), 0)
+  eq(linesWith(w, "Der Client hat C_PartyInfo.UninviteUnit() abgelehnt."), 1)
+end)
+
+test("the default greeting of another seller never invites", function()
+  for _, german in ipairs({ false, true }) do
+    for _, wish in ipairs({ "org", "water" }) do
+      local w = Wow.boot()
+      w:db().settings.german = german
+      whisper(w, wish, "Other")
+      local text = w.sent[1][1]
+      has(text, "Please open trade once you're in the group.")
+      w = Wow.boot()
+      whisper(w, text, "Seller")
+      channel(w, text, "Shouter")
+      eq(w.invites, {}, text)
+      eq(R():Count(), 0, text)
+    end
+  end
 end)
