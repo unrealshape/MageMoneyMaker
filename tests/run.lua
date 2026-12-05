@@ -1,6 +1,6 @@
 local SPECS = {
   "chat_spec", "services_spec", "messages_spec", "trade_spec",
-  "merchant_spec", "stats_spec", "commands_spec",
+  "merchant_spec", "stats_spec", "commands_spec", "ui_spec",
 }
 
 ROOT = arg[0]:match("^(.*)[/\\]tests[/\\][^/\\]+$") or (arg[0]:match("[/\\]") and "." or "..")
