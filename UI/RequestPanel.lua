@@ -65,7 +65,7 @@ local function CreateRow(panel, width, index)
 
   -- called straight from the click: inviting needs the hardware event
   row.invite = Button(row, "Einladen", Act(function(sender) ns.Inviter:InviteRequest(sender) end),
-    "Lädt ein und fragt per Flüstern nach der Stadt.")
+    'Lädt ein. Nach der Stadt wird nur gefragt, wenn "Begrüßung flüstern" an ist.')
   row.invite:SetSize(INVITE_W, 16)
   row.invite:SetPoint("RIGHT", row.dismiss, "LEFT", -4, 0)
 

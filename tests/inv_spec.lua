@@ -230,6 +230,23 @@ test("requests expire after two minutes and refresh the views", function()
   ok(n >= 1, "no refresh after expiry")
 end)
 
+test("an expiry noticed by one view only still refreshes the others", function()
+  local w = Wow.boot()
+  local button = w:byText("Anfragen 0", w:frame("MageMoneyMakerBar"))
+  w:advance(1)
+  w:slash("")
+  channel(w, "lf mage", "Ann")
+  w:advance(121)
+  MageMoneyMaker.Window.Refresh()
+  eq(w:textsOf(button), { "Anfragen 1" })
+  w:advance(5)
+  eq(w:textsOf(button), { "Anfragen 0" })
+  local n = 0
+  MageMoneyMaker.Events.onChange = function() n = n + 1 end
+  w:advance(10)
+  eq(n, 0)
+end)
+
 test("group members are not listed", function()
   local w = Wow.boot({ members = { "Ann" } })
   channel(w, "lf mage", "Ann")

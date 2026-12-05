@@ -11,8 +11,12 @@ local function IsSecret(v)
   return issecretvalue and issecretvalue(v) or false
 end
 
+-- request count the views were last refreshed with
+local reportedRequests = 0
+
 function Events:Changed()
   if self.onChange then self.onChange() end
+  reportedRequests = ns.Requests:Count()
 end
 
 ns.Buyers.onChange = function() Events:Changed() end
@@ -124,7 +128,8 @@ C_Timer.NewTicker(300, function()
   ns.Buyers:Purge()
 end)
 
--- expired requests have to disappear from open views
+-- expired requests have to disappear from open views; comparing counts also catches
+-- entries that a single view already removed by reading the list
 C_Timer.NewTicker(5, function()
-  if ns.Requests:Expire() then Events:Changed() end
+  if ns.Requests:Count() ~= reportedRequests then Events:Changed() end
 end)
