@@ -134,7 +134,9 @@ local frame = CreateFrame("Frame")
 
 frame:SetScript("OnEvent", function(_, event, ...)
   if Inviter.CHANNEL_OF[event] then
-    return Inviter:OnChat(event, ...)
+    -- the sender GUID is the 12th chat event argument
+    local msg, sender, _, _, _, _, _, _, _, _, _, guid = ...
+    return Inviter:OnChat(event, msg, sender, guid)
   end
   local handler = handlers[event]
   if handler then handler(...) end

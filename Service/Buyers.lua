@@ -4,13 +4,13 @@ local Buyers = {}
 ns.Buyers = Buyers
 
 local GetTime = GetTime
-local Matcher, Availability, Messages = ns.Matcher, ns.Availability, ns.Messages
+local Matcher, Availability, Messages, Names = ns.Matcher, ns.Availability, ns.Messages, ns.Names
 
 Buyers.PENDING_SECONDS = 300
 -- an invite younger than this is still open; after it the normal chat path invites again
 Buyers.INVITE_SECONDS = 60
 
--- session only, keyed by Ambiguate(name, "none") so chat senders match roster names
+-- session only, keyed by Names.Key so every spelling of a sender matches the roster name
 local entries = {}
 
 local function IsSecret(v)
@@ -24,8 +24,19 @@ function Buyers.DestLabel(d)
 end
 
 -- an invite without a destination keeps the one already known; returns what is stored
+-- the stored key, also when the sender is spelled without or with a surname
+local function Find(name)
+  local key = Names.Key(name)
+  if not key then return nil end
+  if entries[key] then return key end
+  for stored in pairs(entries) do
+    if Names.Same(stored, key) then return stored end
+  end
+end
+
 function Buyers:Remember(sender, d)
-  local key = Ambiguate(sender, "none")
+  local key = Find(sender) or Names.Key(sender)
+  if not key then return nil end
   local old = entries[key]
   local dest = d or (old and old.dest) or false
   entries[key] = { dest = dest, at = GetTime(), joined = false }
@@ -33,15 +44,14 @@ function Buyers:Remember(sender, d)
 end
 
 function Buyers:Has(sender)
-  if IsSecret(sender) or not sender then return false end
-  return entries[Ambiguate(sender, "none")] ~= nil
+  return Find(sender) ~= nil
 end
 
 -- a refused invite never reached the buyer, so answers must not count as answers to it;
 -- returns the destination known so far
 function Buyers:Forget(sender)
-  if IsSecret(sender) or not sender then return nil end
-  local key = Ambiguate(sender, "none")
+  local key = Find(sender)
+  if not key then return nil end
   local entry = entries[key]
   entries[key] = nil
   return entry and entry.dest or nil
@@ -54,7 +64,7 @@ function Buyers:Learn(sender, msg)
   local text = Matcher.Normalize(msg)
   -- "thanks for the port to org" names a city without asking for it
   if Matcher:Refusal(text) then return false end
-  local entry = entries[Ambiguate(sender, "none")]
+  local entry = entries[Find(sender)]
   local d = Matcher:ClearDestination(text, Availability.available)
   if not d or d == entry.dest then return false end
   -- "can i also get water" from a portal buyer still wants the portal first
@@ -68,14 +78,14 @@ function Buyers:Learn(sender, msg)
 end
 
 function Buyers:Label(name)
-  if IsSecret(name) or not name then return nil end
-  local entry = entries[Ambiguate(name, "none")]
+  local key = Find(name)
+  local entry = key and entries[key]
   if entry then return Buyers.DestLabel(entry.dest) end
 end
 
 function Buyers:OnRoster()
   for key, entry in pairs(entries) do
-    if UnitInParty(key) or UnitInRaid(key) then
+    if Names.InGroup(key) then
       entry.joined = true
     elseif entry.joined then
       entries[key] = nil

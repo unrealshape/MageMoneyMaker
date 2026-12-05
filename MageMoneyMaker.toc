@@ -13,6 +13,7 @@ Repository\Stats.lua
 Service\Matcher.lua
 Service\Availability.lua
 Service\Messages.lua
+Service\Names.lua
 Service\Buyers.lua
 Service\Requests.lua
 Service\Inviter.lua

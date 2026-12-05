@@ -20,14 +20,14 @@ local function IsSecret(v)
 end
 
 local function Member(unit)
-  local n, realm = UnitName(unit)
-  if IsSecret(n) or IsSecret(realm) then
+  local n, surname = UnitName(unit)
+  if IsSecret(n) or IsSecret(surname) then
     return { display = "Unbekannt", secret = true }
   end
   -- the roster can be ahead of the unit data; the client then reports a localised placeholder
   if not n or n == UNKNOWNOBJECT then return { display = "Unbekannt", secret = false } end
-  local name = (realm and realm ~= "") and (n .. "-" .. realm) or n
-  return { name = name, display = n, secret = false }
+  local name = ns.Names.Full(n, surname)
+  return { name = name, display = name, secret = false }
 end
 
 function Group:Count()
@@ -64,10 +64,10 @@ function Group:CanKick()
   return true
 end
 
--- protected by the client: call only from a click handler
+-- protected by the client: call only from a click handler; the client expects the full name
 function Group:Kick(name)
   if IsSecret(name) or not name or not self:CanKick() or not KickFn then return false end
-  KickFn(name)
+  KickFn(name, nil, true)
   return true
 end
 

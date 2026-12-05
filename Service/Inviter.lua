@@ -5,6 +5,7 @@ ns.Inviter = Inviter
 
 local GetTime = GetTime
 local Matcher, Availability, Messages, Buyers = ns.Matcher, ns.Availability, ns.Messages, ns.Buyers
+local Names = ns.Names
 local InviteFn = (C_PartyInfo and C_PartyInfo.InviteUnit) or InviteUnit
 
 Inviter.CHANNEL_OF = {
@@ -21,7 +22,7 @@ local LIMITED = "Limit " .. Inviter.MAX_PER_MINUTE .. " pro Minute"
 local REFUSED = "Client blockiert"
 
 local recent = {}
-local playerName
+local playerKey
 local lastGroupSize = 0
 local loggedIn = false
 
@@ -78,7 +79,7 @@ local function CountInvite(now)
 end
 
 function Inviter:Start()
-  playerName = UnitName("player")
+  playerKey = Names.OfUnit("player")
   lastGroupSize = GroupSize()
   loggedIn = true
 end
@@ -87,7 +88,7 @@ end
 -- returns false when the client refused the call while it ran
 local function Invite(sender, short, d, s, clicked, msg)
   local now = GetTime()
-  recent[sender] = now
+  recent[Names.Key(sender)] = now
   if not clicked then
     CountInvite(now)
     lastSender, lastMsg, lastDest = sender, msg, d
@@ -109,7 +110,7 @@ local function Invite(sender, short, d, s, clicked, msg)
   return true
 end
 
-function Inviter:OnChat(event, msg, sender)
+function Inviter:OnChat(event, msg, sender, guid)
   -- destination answers count even inside the cooldown; an answered open invite is done
   if event == "CHAT_MSG_WHISPER" and Buyers:Has(sender) and Buyers:Learn(sender, msg) then return end
   local s = ns.Settings.db
@@ -117,11 +118,11 @@ function Inviter:OnChat(event, msg, sender)
   if IsSecret(msg) or IsSecret(sender) then return end
   if not msg or not sender or sender == "" then return end
 
-  local short = Ambiguate(sender, "none")
-  if short == playerName then return end
+  local key = Names.Key(sender)
+  if Names.Same(key, playerKey) then return end
 
   local now = GetTime()
-  local last = recent[sender]
+  local last = recent[key]
   if last and now - last < s.cooldown then return end
 
   local text = Matcher.Normalize(msg)
@@ -155,7 +156,8 @@ function Inviter:OnChat(event, msg, sender)
       return
     end
   end
-  if UnitInParty(short) or UnitInRaid(short) then return end
+  if Names.InGroup(sender, guid) then return end
+  local short = Ambiguate(sender, "none")
 
   -- a recognized buyer who cannot be invited right now waits on the request list
   local ok, why
@@ -179,7 +181,7 @@ function Inviter:InviteRequest(sender)
   local s = ns.Settings.db
   if not s.enabled then return "paused" end
   local short = Ambiguate(sender, "none")
-  if UnitInParty(short) or UnitInRaid(short) then
+  if Names.InGroup(sender) then
     ns.Requests:Dismiss(sender)
     return "member"
   end
@@ -200,9 +202,8 @@ function Inviter:BlockInvites()
   if calling then refusedNow = true end
   -- a refused click keeps its own request; the last automatic invite is the refused one
   if calling ~= "click" and lastSender then
-    local short = Ambiguate(lastSender, "none")
-    if not (UnitInParty(short) or UnitInRaid(short)) then
-      recent[lastSender] = nil
+    if not Names.InGroup(lastSender) then
+      recent[Names.Key(lastSender)] = nil
       local known = Buyers:Forget(lastSender)
       ns.Requests:Add(lastSender, lastMsg, lastDest or known)
     end

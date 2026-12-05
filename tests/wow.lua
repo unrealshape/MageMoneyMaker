@@ -229,8 +229,8 @@ function Instance:fire(event, ...)
   end
 end
 
-function Instance:chat(event, msg, sender)
-  self:fire(event, msg, sender)
+function Instance:chat(event, msg, sender, guid)
+  self:fire(event, msg, sender, nil, nil, nil, nil, nil, nil, nil, nil, nil, guid)
 end
 
 function Instance:slash(input)
@@ -452,7 +452,9 @@ local function install(w, opts)
     w.printed[#w.printed + 1] = table.concat(parts, " ")
   end
 
+  -- noLookup mimics a client whose UnitInParty does not know the string it was given
   local function member(name)
+    if state.group.noLookup then return false end
     for _, other in ipairs(state.group.members) do
       if other == name then return true end
     end
@@ -463,18 +465,21 @@ local function install(w, opts)
   GetTime = function() return state.time end
   GetMoney = function() return state.money end
   UnitName = function(unit)
-    if unit == "player" then return opts.player end
+    local function split(full)
+      local first, surname = full:match("^(.-)[%- ](.+)$")
+      if first then return first, surname end
+      return full
+    end
+    if unit == "player" then return split(opts.player) end
     if unit == "NPC" then return state.trade.name, state.trade.realm end
     local kind, index = unit:match("^(%a+)(%d+)$")
     if kind ~= "party" and kind ~= "raid" then return end
     index = tonumber(index)
     -- the player takes the raid slot after the other members
-    if kind == "raid" and index == #state.group.members + 1 then return opts.player end
+    if kind == "raid" and index == #state.group.members + 1 then return split(opts.player) end
     local name = state.group.members[index]
     if name == nil or w.secrets[name] ~= nil then return name end
-    local short, realm = name:match("^(.-)%-(.+)$")
-    if short then return short, realm end
-    return name
+    return split(name)
   end
   UnitIsUnit = function(a, b)
     return a == b or (b == "player" and a == "raid" .. (#state.group.members + 1))
@@ -539,9 +544,10 @@ local function install(w, opts)
 
   local function invite(name) w.invites[#w.invites + 1] = name end
 
-  local function uninvite(name)
+  local function uninvite(name, a, b)
     assert(state.hardware, "uninvite without hardware event")
     w.kicks[#w.kicks + 1] = name
+    w.kickArgs[#w.kicks] = { a, b }
   end
 
   local function leaveParty()
@@ -587,6 +593,7 @@ local function install(w, opts)
       InviteUnit = invite,
       UninviteUnit = uninvite,
       LeaveParty = leaveParty,
+      IsGUIDInGroup = function(guid) return state.group.guids and state.group.guids[guid] or false end,
       ConvertToRaid = function()
         w.raidConversions = w.raidConversions + 1
         state.group.raid = true
@@ -660,7 +667,7 @@ function Wow.boot(options)
       merchant = { items = {}, fail = false },
       channels = copy(opts.channels), items = {}, hardware = false, whisperError = nil,
     },
-    invites = {}, kicks = {}, leaves = 0, sent = {}, blocked = {}, printed = {}, sounds = {},
+    invites = {}, kicks = {}, kickArgs = {}, leaves = 0, sent = {}, blocked = {}, printed = {}, sounds = {},
     raidConversions = 0, timers = 0,
     frames = {}, named = {}, fontStrings = {}, tickers = {},
     secrets = setmetatable({}, { __mode = "k" }),

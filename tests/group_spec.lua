@@ -4,7 +4,7 @@ test("members exclude the player in party and raid", function()
   local w = Wow.boot({ members = { "Bob", "Cid-Other" } })
   eq(G():Count(), 2)
   local m = G():Members()
-  eq({ m[1].name, m[1].display, m[2].name, m[2].display }, { "Bob", "Bob", "Cid-Other", "Cid" })
+  eq({ m[1].name, m[1].display, m[2].name, m[2].display }, { "Bob", "Bob", "Cid Other", "Cid Other" })
   w.state.group.raid = true
   eq(#G():Members(), 2)
 end)
