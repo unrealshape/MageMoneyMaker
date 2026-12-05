@@ -42,10 +42,9 @@ An invitation is only sent if you are not in a group, or are its leader or assis
 
 ## Install
 
-1. Download or clone this repository.
-2. The folder must be named `MageMoneyMaker`. The ZIP download unpacks to `MageMoneyMaker-main`, so rename it.
-3. Copy the folder to `World of Warcraft/_forever_/Interface/AddOns/`.
-4. Restart the game or type `/reload`.
+1. Download `MageMoneyMaker-<version>.zip` from the [Releases page](https://github.com/unrealshape/MageMoneyMaker/releases).
+2. Extract it into `World of Warcraft/_forever_/Interface/AddOns/`. The zip contains the `MageMoneyMaker` folder, so no renaming is needed.
+3. Restart the game or type `/reload`.
 
 ## Usage
 

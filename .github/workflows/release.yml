@@ -1,0 +1,270 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      curseforge:
+        description: Upload the release of the TOC version to CurseForge, also if it exists already
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # A manual run can be started on any branch; only main may be released.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Full history, so the release notes can list the commits since the last tag.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install LuaJIT
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y luajit
+
+      - name: Run tests
+        run: luajit tests/run.lua
+
+      - name: Read version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^## Version:[[:space:]]*//p' MageMoneyMaker.toc | tr -d '\r' | sed 's/[[:space:]]*$//')
+          if [[ ! $version =~ ^[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::No usable '## Version:' line in MageMoneyMaker.toc: '$version'"
+            exit 1
+          fi
+          tag="v$version"
+
+          # Listing instead of looking up one name keeps API errors distinct from "not found".
+          releases=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName --jq '.[].tagName')
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq '.[].ref')
+
+          exists=false
+          if grep -qxF "$tag" <<< "$releases" || grep -qxF "refs/tags/$tag" <<< "$tags"; then
+            exists=true
+            echo "$tag already exists, nothing to release."
+          fi
+
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "exists=$exists"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build package
+        if: steps.version.outputs.exists == 'false'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          stage="$RUNNER_TEMP/package"
+          addon="$stage/MageMoneyMaker"
+          mkdir -p "$addon"
+          cp MageMoneyMaker.toc README.md LICENSE "$addon/"
+
+          while IFS= read -r line || [[ -n $line ]]; do
+            file=$(sed 's/\r$//; s/^[[:space:]]*//; s/[[:space:]]*$//' <<< "$line")
+            [[ -z $file || $file == \#* ]] && continue
+            file=${file//\\//}
+            if [[ $file == /* || $file =~ ^[A-Za-z]: || /$file/ == *"/../"* ]]; then
+              echo "::error::Path in MageMoneyMaker.toc is absolute or contains '..': $file"
+              exit 1
+            fi
+            if [[ ! -f $file ]]; then
+              echo "::error::File listed in MageMoneyMaker.toc is missing: $file"
+              exit 1
+            fi
+            mkdir -p "$addon/$(dirname "$file")"
+            cp "$file" "$addon/$file"
+          done < MageMoneyMaker.toc
+
+          (cd "$stage" && zip -qrX "$RUNNER_TEMP/MageMoneyMaker-$VERSION.zip" MageMoneyMaker)
+
+      - name: Write release notes
+        if: steps.version.outputs.exists == 'false'
+        run: |
+          notes="$RUNNER_TEMP/release-notes.md"
+          {
+            if previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD 2>/dev/null); then
+              changes=$(git log --no-merges --format='- %s' "$previous..HEAD" --)
+              if [[ -z $changes ]]; then
+                printf 'No changes since %s.\n' "$previous"
+              else
+                printf 'Changes since %s:\n\n%s\n' "$previous" "$changes"
+              fi
+            else
+              echo "First packaged release."
+            fi
+            echo
+            echo 'Install: extract the zip into your `Interface/AddOns` folder.'
+          } > "$notes"
+
+      - name: Create release
+        if: steps.version.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh release create "$TAG" "$RUNNER_TEMP/MageMoneyMaker-$VERSION.zip" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "$TAG" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"
+
+      - name: Upload to CurseForge
+        # A skipped or failed upload is repeated by a manual run with the option ticked.
+        if: steps.version.outputs.exists == 'false' || (github.event_name == 'workflow_dispatch' && inputs.curseforge)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+          REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.curseforge }}
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          CF_PROJECT_ID: ${{ vars.CF_PROJECT_ID }}
+          CF_GAME_VERSION_ID: ${{ vars.CF_GAME_VERSION_ID }}
+          CF_RELEASE_TYPE: ${{ vars.CF_RELEASE_TYPE }}
+        run: |
+          export AGAIN="Fix the cause, then repeat the upload by running this workflow manually with the option 'curseforge' ticked."
+          fail() {
+            echo "::error::$1 $AGAIN"
+            exit 1
+          }
+
+          if [[ -z $CF_API_KEY || -z $CF_PROJECT_ID ]]; then
+            if [[ $REQUESTED == true ]]; then
+              fail "Secret CF_API_KEY or variable CF_PROJECT_ID is not set."
+            fi
+            echo "::notice::CurseForge upload skipped: secret CF_API_KEY or variable CF_PROJECT_ID is not set. Set both, then run this workflow manually with the option 'curseforge' ticked."
+            exit 0
+          fi
+
+          archive="MageMoneyMaker-$VERSION.zip"
+          download="$RUNNER_TEMP/release-download"
+          mkdir -p "$download"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$archive" --dir "$download" \
+            || fail "Could not download $archive from the release $TAG."
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "$RUNNER_TEMP/changelog.md" \
+            || fail "Could not read the notes of the release $TAG."
+
+          # The game version comes from the TOC inside the zip, so a repeated upload describes the file that was released.
+          interface=$(unzip -p "$download/$archive" MageMoneyMaker/MageMoneyMaker.toc | tr -d '\r' | sed -n '/^## Interface:/{s/^## Interface:[[:space:]]*//;s/[[:space:]]*$//;p;q}') \
+            || fail "Could not read the TOC inside $archive."
+          [[ $interface =~ ^[0-9]{5,6}$ ]] || fail "No usable '## Interface:' line in the TOC inside $archive."
+
+          export ARCHIVE="$archive" ARCHIVE_PATH="$download/$archive" CHANGELOG_PATH="$RUNNER_TEMP/changelog.md" INTERFACE="$interface"
+
+          # API reference: https://support.curseforge.com/en/support/solutions/articles/9000197321-curseforge-upload-api
+          node <<'EOF'
+          const fs = require("fs");
+          const env = process.env;
+          const site = "https://wow.curseforge.com";
+          // CurseForge's game version type for the WoW Forever flavor.
+          const foreverTypeId = 88568;
+          const releaseTypes = ["alpha", "beta", "release"];
+
+          class Failure extends Error {}
+
+          function fail(message) {
+            throw new Failure(message);
+          }
+
+          function setting(name) {
+            return (env[name] || "").trim();
+          }
+
+          async function send(path, options = {}) {
+            const response = await fetch(site + path, {
+              ...options,
+              headers: { "X-Api-Token": setting("CF_API_KEY") },
+              redirect: "error",
+            });
+            return { status: response.status, text: await response.text() };
+          }
+
+          async function gameVersionId() {
+            const given = setting("CF_GAME_VERSION_ID");
+            if (given) {
+              if (!/^\d+$/.test(given)) fail("CF_GAME_VERSION_ID must be a number.");
+              return Number(given);
+            }
+            const number = Number(env.INTERFACE);
+            const name = [Math.floor(number / 10000), Math.floor(number / 100) % 100, number % 100].join(".");
+            const tried = [];
+            // The documented path first, then the one the BigWigs packager uses.
+            for (const path of ["/api/game/versions", "/api/game/wow/versions"]) {
+              const { status, text } = await send(path);
+              if (status !== 200) {
+                tried.push(`${path} returned ${status}`);
+                continue;
+              }
+              let versions;
+              try {
+                versions = JSON.parse(text);
+              } catch (error) {
+                tried.push(`${path} did not return JSON`);
+                continue;
+              }
+              const matches = Array.isArray(versions)
+                ? versions.filter((v) => v.gameVersionTypeID === foreverTypeId && v.name === name)
+                : [];
+              if (matches.length === 1) return matches[0].id;
+              tried.push(`${path} listed ${matches.length} matching versions`);
+            }
+            fail(`Could not find the CurseForge game version WoW Forever ${name} (${tried.join(", ")}). Set the variable CF_GAME_VERSION_ID to its id.`);
+          }
+
+          function fileId(text) {
+            try {
+              return JSON.parse(text).id;
+            } catch (error) {
+              return undefined;
+            }
+          }
+
+          async function main() {
+            const projectId = setting("CF_PROJECT_ID");
+            if (!/^\d+$/.test(projectId)) fail("CF_PROJECT_ID must be a number.");
+            const releaseType = setting("CF_RELEASE_TYPE") || "release";
+            if (!releaseTypes.includes(releaseType)) {
+              fail(`CF_RELEASE_TYPE must be alpha, beta or release, not '${releaseType}'.`);
+            }
+            const form = new FormData();
+            form.append("metadata", JSON.stringify({
+              displayName: env.TAG,
+              changelog: fs.readFileSync(env.CHANGELOG_PATH, "utf8"),
+              changelogType: "markdown",
+              gameVersions: [await gameVersionId()],
+              releaseType,
+            }));
+            form.append("file", new Blob([fs.readFileSync(env.ARCHIVE_PATH)]), env.ARCHIVE);
+            const { status, text } = await send(`/api/projects/${projectId}/upload-file`, { method: "POST", body: form });
+            if (status !== 200) fail(`CurseForge upload returned ${status}: ${text.slice(0, 500)}`);
+            console.log(`Uploaded ${env.ARCHIVE} to CurseForge, file id ${fileId(text) ?? "unknown"}.`);
+          }
+
+          main().catch((error) => {
+            const message = error instanceof Failure
+              ? error.message
+              : `CurseForge upload failed: ${error.message}${error.cause ? ` (${error.cause.message})` : ""}`;
+            console.log(`::error::${message.replace(/\r?\n/g, " ")} ${env.AGAIN}`);
+            process.exitCode = 1;
+          });
+          EOF
