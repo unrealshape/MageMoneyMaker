@@ -101,3 +101,16 @@ test("an unknown price counts the bought runes once paid", function()
   eq(runes(w), 2)
   eq(spent(w), 3000)
 end)
+
+test("a payment matching a later purchase drops the failed ones before it", function()
+  local w = boot()
+  w.state.merchant.fail = true
+  w:buy(1, 20)
+  w.state.merchant.fail = false
+  w:buy(1, 5)
+  eq(runes(w), 5)
+  eq(spent(w), 10000)
+  w:spend(500)
+  eq(runes(w), 5)
+  eq(spent(w), 10000)
+end)

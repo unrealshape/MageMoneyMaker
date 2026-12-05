@@ -434,6 +434,15 @@ local function OnMoney()
   lastMoney = m
   local now = GetTime()
   while pending[1] and now - pending[1].at >= 10 do table.remove(pending, 1) end
+  -- an exact payment identifies its purchase, so older unpaid ones have failed
+  if delta > 0 then
+    for i = 1, #pending do
+      if pending[i].cost == delta then
+        for _ = 1, i - 1 do table.remove(pending, 1) end
+        break
+      end
+    end
+  end
   -- a purchase counts only once money has left; failed ones expire unpaid
   while delta > 0 and pending[1] do
     local buy = table.remove(pending, 1)
