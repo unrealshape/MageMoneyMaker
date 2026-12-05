@@ -28,18 +28,22 @@ These points are still open:
 - Puts an unclear request (for example `anyone port?` without a city) on the request list instead of inviting; the detected destination is shown in the row and the mage invites with one click.
 - Ignores messages that contain words typical of sellers (including the adverts of other mages), thanks, summon requests and group searches. Outside of whispers a message also needs a buy word such as `wtb`, `lf`, `need` or `port`. For whispers that requirement is optional and off by default.
 - Invites at once when a whisper says `inv` or `invite`, or asks like `port pls`, without naming a city, then whispers `Which city do you need?` (German with the `Deutsch` option; not sent when the greeting is switched off). When the player answers with a city, the addon whispers the price. `inv` alone in public chat never invites.
-- Sends at most 10 automatic invitations per minute. Further buyers wait on the request list. The same happens when the group is full: with the `Auto-Raid` option (off by default) the addon first converts a full party into a raid, and the waiting buyer is invited by a click afterwards.
+- Sends at most 10 automatic invitations per minute, and at most 2 to the same player in 10 minutes. Further buyers wait on the request list. The same happens when the group is full: with the `Auto-Raid` option (off by default) the addon first converts a full party into a raid, and the waiting buyer is invited by a click afterwards.
+- Counts invitations of the last minute that are not yet accepted towards the group size. Without a group, 4 open invitations count as a full group unless `Auto-Raid` is on. A click on `Einladen` is judged by the real group size only.
+- Handles failed invitations reported by the client. A player who is already in a group is put on the request list, and may be invited again by whispering `inv` or the like. A player who cannot be found is put on the request list. A player who declines is not invited automatically for 10 minutes; their requests go to the request list instead.
 - If the game client blocks an automatic invitation or whisper, the addon says so in the chat window. From then on buyers wait on the request list and a click invites them; automatic greetings and farewells are dropped, while the whispers that follow a click still go out.
 - Lets you choose the services: one icon per portal city of your faction and one for water. By default a service is active when the spell is learned (for water, any rank). You can override this by hand, which also allows switching on a spell that is not learned.
 - Whispers a greeting with the price to the invited player.
 - Remembers where each invited player wants to go and shows it next to their name in the group list, or `?` while unknown. It is filled or updated from their later whispers and party or raid chat. It is not saved, and it is forgotten when they leave the group, or some time after five minutes if they never join.
 - Collects portal requests from public chat, say and yell that name no city, without inviting. The list is shown newest first with at most five entries, one per player, and each is gone after two minutes. Each row shows the detected destination, if there is one. `Einladen` invites the player (and asks for the city if it is still unknown, or whispers the price), `x` discards the request.
+- Prints one line in your chat window for a new request, at most one every 5 seconds and one per player in 2 minutes.
 - While paused it sends no invitations and no whispers, empties the request list, collects no new requests and disables the advert button. The group buttons, income and rune counting keep working.
 - Whispers a farewell after a completed trade in which the other player paid gold. Greeting and farewell can each be switched off.
 - Posts an advert with the active services and prices to the trade channel when you press a button. The client only allows public chat messages from a click or key press, so this cannot be automatic. If no trade channel is found, the advert is yelled instead.
 - Counts income from completed trades: the gold you received minus the gold you gave, booked once per trade. Only a trade with a positive amount counts.
 - Counts what you spend on Runes of Portals and Runes of Teleportation at merchants. A purchase is booked only when the gold taken from you matches its price exactly.
 - Handles player names with a surname.
+- Stays off on characters that are not mages: the status button shows `Kein Magier`, and there are no invitations, no advert, no income counting, no farewell and no join sound. The saved on/off setting is not changed.
 - Shows net profit, income, rune costs, portals cast, paid trades and runes bought for the current session, today or in total. The session figures are lost on reload or logout.
 - Keeps everything in a compact window with four tabs: overview, texts, options and requests. The window can be sized from 70 to 130 %.
 - Lists the other group members in the window and in a dropdown of the mini bar. You can kick one player, kick all (a second click within 3 seconds confirms) or leave the group. Kicking needs group leadership, or in a raid the assistant role. Nothing is kicked or left automatically.
@@ -83,7 +87,7 @@ The greeting (`Begrüßung`) and farewell (`Abschied`) texts can be edited. The 
 | `{ziel}` | the requested city, or water |
 | `{preis}` | the price |
 
-The farewell accepts `{name}` only. Messages longer than 255 bytes are cut off.
+The farewell accepts `{name}` only. Messages longer than 255 bytes are cut off. A `|` or a colour code typed into a price or message text is sent as plain characters.
 
 ## Commands
 
@@ -98,7 +102,7 @@ The farewell accepts `{name}` only. Messages longer than 255 bytes are cut off.
 | `/mmm debug` | toggle messages that explain, among other things, why a request was ignored |
 | `/mmm junk <word>` | add a word that causes a message to be ignored |
 | `/mmm kauf <word>` | add a buy word |
-| `/mmm cd <seconds>` | set the cooldown per player, a whole number from 0 |
+| `/mmm cd <seconds>` | set the cooldown per player, a whole number from 0 to 3600 |
 | `/mmm reset` | reset the session statistics |
 | `/mmm check` | self check: prints which game functions the client offers (invite, chat, kick, leave, raid conversion, merchant and item functions, spell lookup), whether `ERR_TRADE_COMPLETE` exists, the joined trade channel, the spell IDs of every service and whether each is learned, and whether inviting is on and which chat sources are read. Nothing is sent or changed. |
 

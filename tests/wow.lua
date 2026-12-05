@@ -669,7 +669,7 @@ end
 local DEFAULT_OPTS = {
   faction = "Horde", player = "Mage", realm = "Home", known = { 11417, 11418, 10140 },
   members = {}, money = 1000000, api = "modern", login = true, time = 1000,
-  date = "2026-12-05", channels = { Trade = 2 }, version = "1.9.0", class = "MAGE",
+  date = "2026-12-05", channels = { Trade = 2 }, version = "1.9.1", class = "MAGE",
 }
 
 local function copy(value)
