@@ -71,7 +71,7 @@ function Buyers:Learn(sender, msg)
   if d.service and entry.dest and not entry.dest.service then return false end
   local wasUnknown = not entry.dest
   entry.dest = d
-  if self.onChange then self.onChange() end
+  if self.onChange then ns.Safe(self.onChange) end
   if not wasUnknown or not (entry.joined or GetTime() - entry.at < self.INVITE_SECONDS) then return false end
   if ns.Settings.db.whisperPrice and Availability:IsActive(d) then Messages:Greet(sender, d) end
   return true

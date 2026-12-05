@@ -14,9 +14,13 @@ end
 -- request count the views were last refreshed with
 local reportedRequests = 0
 
+-- events this client refused to register, sorted
+Events.missing = {}
+
 function Events:Changed()
-  if self.onChange then self.onChange() end
+  -- first, so that a failing view is not refreshed again by every ticker run
   reportedRequests = ns.Requests:Count()
+  if self.onChange then ns.Safe(self.onChange) end
 end
 
 ns.Buyers.onChange = function() Events:Changed() end
@@ -47,10 +51,12 @@ function handlers.PLAYER_LOGIN()
   -- set first so that a failing start below cannot leave later spell changes ignored
   loggedIn = true
   Inviter:Start()
-  Merchant:Start()
   -- the result is dropped on purpose: what is known now is the baseline, not news
   Availability:Refresh()
-  if Events.onLogin then Events.onLogin() end
+  -- hooks the client's merchant functions, which may differ and must not stop the login
+  local started, err = pcall(Merchant.Start, Merchant)
+  if not started then ns.Messages.Debug("Händlerüberwachung nicht gestartet:", err) end
+  if Events.onLogin then ns.Safe(Events.onLogin) end
   Print("geladen. |cffffff00/mmm|r öffnet das Fenster. Scanner ist "
     .. (ns.Settings.db.enabled and "|cff00ff00AN|r" or "|cffff0000AUS|r") .. ".")
 end
@@ -85,7 +91,7 @@ function handlers.CHAT_MSG_SYSTEM(msg) OnTradeText(msg) end
 function handlers.PLAYER_MONEY() Merchant:OnMoney() end
 
 function handlers.UNIT_SPELLCAST_SUCCEEDED(unit, _, spellID)
-  if unit ~= "player" or IsSecret(spellID) then return end
+  if IsSecret(unit) or unit ~= "player" or IsSecret(spellID) then return end
   if Availability:PortalBySpell(spellID) then ns.Stats:Add("portals", 1) end
 end
 
@@ -150,14 +156,20 @@ frame:SetScript("OnEvent", function(_, event, ...)
   if handler then handler(...) end
 end)
 
-for event in pairs(Inviter.CHANNEL_OF) do frame:RegisterEvent(event) end
+-- an event name unknown to this client raises, which would skip every registration after it
+local function Register(method, event, unit)
+  if not pcall(method, frame, event, unit) then Events.missing[#Events.missing + 1] = event end
+end
+
+for event in pairs(Inviter.CHANNEL_OF) do Register(frame.RegisterEvent, event) end
 for event in pairs(handlers) do
   if event == "UNIT_SPELLCAST_SUCCEEDED" then
-    frame:RegisterUnitEvent(event, "player")
+    Register(frame.RegisterUnitEvent, event, "player")
   else
-    frame:RegisterEvent(event)
+    Register(frame.RegisterEvent, event)
   end
 end
+table.sort(Events.missing)
 
 -- keeps the cooldown list small
 C_Timer.NewTicker(300, function()

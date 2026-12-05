@@ -1,7 +1,7 @@
 local SPECS = {
   "matcher_spec", "corpus_spec", "chat_spec", "services_spec", "messages_spec", "trade_spec",
   "merchant_spec", "stats_spec", "settings_spec", "group_spec", "commands_spec", "scaling_spec", "grouppanel_spec", "ui_spec", "bar_spec",
-  "inv_spec", "names_spec",
+  "inv_spec", "names_spec", "robust_spec",
   "layers_spec",
 }
 

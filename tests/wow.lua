@@ -17,6 +17,7 @@ local STUBS = {
   "C_CurrencyInfo", "C_Spell", "GetCursorPosition",
   "InviteUnit", "UninviteUnit", "LeaveParty", "UnitIsUnit", "SendChatMessage", "IsPlayerSpell", "IsSpellKnown", "GetItemCount",
   "GetMerchantItemInfo", "GetAddOnMetadata", "GetCoinTextureString",
+  "geterrorhandler", "UnitClass", "ERR_ALREADY_IN_GROUP_S", "ERR_DECLINE_GROUP_S", "ERR_BAD_PLAYER_NAME_S",
 }
 
 function Wow.tocFiles(root)
@@ -74,8 +75,13 @@ end
 local newWidget
 
 function methods.SetScript(self, name, fn) self._scripts[name] = fn end
-function methods.RegisterEvent(self, event) self._events[event] = true end
-function methods.RegisterUnitEvent(self, event) self._events[event] = true end
+-- the client throws on an event name it does not know
+local function register(self, event)
+  assert(not self._w.failEvents[event], "unknown event " .. event)
+  self._events[event] = true
+end
+methods.RegisterEvent = register
+methods.RegisterUnitEvent = register
 function methods.CreateTexture(self) return newWidget(self._w, "Texture", self) end
 function methods.CreateFontString(self)
   local fs = newWidget(self._w, "FontString", self)
@@ -542,6 +548,13 @@ local function install(w, opts)
   ERR_TRADE_COMPLETE = "Trade complete."
   ERR_TRADE_CANCELLED = "Trade cancelled."
   UNKNOWNOBJECT = "Unknown"
+  ERR_ALREADY_IN_GROUP_S = "%s is already in a group."
+  ERR_DECLINE_GROUP_S = "%s declines your group invitation."
+  ERR_BAD_PLAYER_NAME_S = "Cannot find player '%s'."
+  UnitClass = function() return opts.class, opts.class end
+  geterrorhandler = function()
+    return function(message) w.errors[#w.errors + 1] = message end
+  end
   SlashCmdList = {}
   C_Timer = {
     After = function() w.timers = w.timers + 1 end,
@@ -656,7 +669,7 @@ end
 local DEFAULT_OPTS = {
   faction = "Horde", player = "Mage", realm = "Home", known = { 11417, 11418, 10140 },
   members = {}, money = 1000000, api = "modern", login = true, time = 1000,
-  date = "2026-12-05", channels = { Trade = 2 }, version = "1.9.0",
+  date = "2026-12-05", channels = { Trade = 2 }, version = "1.9.0", class = "MAGE",
 }
 
 local function copy(value)
@@ -681,7 +694,7 @@ function Wow.boot(options)
       channels = copy(opts.channels), items = {}, hardware = false, whisperError = nil,
     },
     invites = {}, kicks = {}, kickArgs = {}, leaves = 0, sent = {}, blocked = {}, printed = {}, sounds = {},
-    raidConversions = 0, timers = 0,
+    raidConversions = 0, timers = 0, errors = {}, failEvents = opts.failEvents or {},
     frames = {}, named = {}, fontStrings = {}, tickers = {},
     secrets = setmetatable({}, { __mode = "k" }),
   }, Instance)

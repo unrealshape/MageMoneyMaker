@@ -6,6 +6,7 @@
 ## Version: 1.9.0
 ## SavedVariables: MageMoneyMakerDB
 
+Data\Safe.lua
 Data\Destinations.lua
 Data\Keywords.lua
 Repository\Settings.lua

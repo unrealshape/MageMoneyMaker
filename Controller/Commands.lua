@@ -115,6 +115,12 @@ function Commands:SelfCheck()
   end
   Add("Scanner", ns.Settings.db.enabled and "AN" or "AUS")
   Add("Quellen", Sources())
+  local missing = ns.Events.missing
+  if #missing == 0 then
+    Add("Ereignisse", "alle registriert")
+  else
+    Add("Ereignisse fehlen", table.concat(missing, ", "))
+  end
 
   Print("Selbstprüfung (nur lesen)")
   for _, line in ipairs(lines) do Print(line.label .. ": " .. line.value) end

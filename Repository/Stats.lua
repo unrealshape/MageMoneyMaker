@@ -18,7 +18,7 @@ end
 local session = NewBucket()
 
 local function Changed()
-  if Stats.onChange then Stats.onChange() end
+  if Stats.onChange then ns.Safe(Stats.onChange) end
 end
 
 function Stats:Load()

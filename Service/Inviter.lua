@@ -41,6 +41,8 @@ for i = 1, Inviter.MAX_PER_MINUTE do inviteTimes[i] = false end
 -- GetTime() of the last raid conversion: the client converts later and may need a click,
 -- so nobody is invited in that frame
 local convertedAt
+-- set for the session once the conversion raised
+local conversionFailed = false
 
 local function IsSecret(v)
   return issecretvalue and issecretvalue(v) or false
@@ -50,16 +52,16 @@ local function GroupSize()
   return IsInGroup() and GetNumGroupMembers() or 0
 end
 
-local function CanInvite()
+local function CanInvite(clicked)
   if IsInGroup() then
     if not (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then return false, "kein Leiter" end
     if convertedAt == GetTime() then return false, CONVERTING end
     local n = GetNumGroupMembers()
     if not IsInRaid() and n >= 5 then
-      if ns.Settings.db.autoRaid and C_PartyInfo and C_PartyInfo.ConvertToRaid then
+      if ns.Settings.db.autoRaid and (clicked or not conversionFailed) and C_PartyInfo and C_PartyInfo.ConvertToRaid then
         convertedAt = GetTime()
-        C_PartyInfo.ConvertToRaid()
-        return false, CONVERTING
+        if pcall(C_PartyInfo.ConvertToRaid) then return false, CONVERTING end
+        conversionFailed, convertedAt = true, nil
       end
       return false, "Gruppe voll"
     end
@@ -82,6 +84,10 @@ function Inviter:Start()
   playerKey = Names.OfUnit("player")
   lastGroupSize = GroupSize()
   loggedIn = true
+  if not InviteFn and not invitesBlocked then
+    invitesBlocked = true
+    Messages.Print("Keine Einlade-Funktion im Client: Käufer stehen unter Anfragen.")
+  end
 end
 
 -- a click on "Einladen" is the mage's decision, so it is neither limited nor counted;
@@ -178,7 +184,11 @@ function Inviter:InviteRequest(sender)
     ns.Requests:Dismiss(sender)
     return "member"
   end
-  local ok, why = CanInvite()
+  if not InviteFn then
+    Messages.Print(short .. " nicht eingeladen (keine Einlade-Funktion im Client)")
+    return "refused"
+  end
+  local ok, why = CanInvite(true)
   if not ok then
     Messages.Print(short .. " nicht eingeladen (" .. why .. ")"
       .. (why == CONVERTING and ": bitte noch einmal klicken." or ""))
@@ -210,7 +220,8 @@ end
 function Inviter:OnRoster()
   local n = GroupSize()
   if loggedIn and n > lastGroupSize and ns.Settings.db.joinSound then
-    PlaySound(SOUNDKIT and SOUNDKIT.READY_CHECK or 8960, "Master")
+    -- the sound is optional; the roster handling after it is not
+    pcall(PlaySound, SOUNDKIT and SOUNDKIT.READY_CHECK or 8960, "Master")
   end
   lastGroupSize = n
 end

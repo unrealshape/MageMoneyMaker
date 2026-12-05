@@ -30,7 +30,7 @@ local function Remove(sender)
 end
 
 local function Changed()
-  if Requests.onChange then Requests.onChange() end
+  if Requests.onChange then ns.Safe(Requests.onChange) end
 end
 
 -- the destination lets a later click greet with the price instead of asking for the city
