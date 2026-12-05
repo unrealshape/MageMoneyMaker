@@ -50,3 +50,54 @@ test("legacy client books bought runes", function()
   w:buy(1, 5)
   eq(spent(w), 10000)
 end)
+
+local function runes(w)
+  return w:db().stats.total.runesBought
+end
+
+test("a failed purchase counts no runes", function()
+  local w = boot()
+  w.state.merchant.fail = true
+  w:buy(1, 5)
+  eq(runes(w), 0)
+  w:advance(11)
+  w:spend(500)
+  eq(spent(w), 0)
+  eq(runes(w), 0)
+end)
+
+test("a paid purchase counts its runes", function()
+  local w = boot()
+  w:buy(1, 5)
+  eq(runes(w), 5)
+  eq(spent(w), 10000)
+end)
+
+test("two purchases paid in one money update are both counted", function()
+  local w = boot()
+  BuyMerchantItem(1, 2)
+  BuyMerchantItem(2, 3)
+  w:fire("PLAYER_MONEY")
+  eq(runes(w), 5)
+  eq(spent(w), 7000)
+end)
+
+test("only the paid one of two purchases is counted", function()
+  local w = boot()
+  BuyMerchantItem(1, 2)
+  w.state.merchant.fail = true
+  BuyMerchantItem(2, 3)
+  w:fire("PLAYER_MONEY")
+  eq(runes(w), 2)
+  eq(spent(w), 4000)
+end)
+
+test("an unknown price counts the bought runes once paid", function()
+  local w = boot()
+  w.state.merchant.items[1].price = 0
+  BuyMerchantItem(1, 2)
+  eq(runes(w), 0)
+  w:spend(3000)
+  eq(runes(w), 2)
+  eq(spent(w), 3000)
+end)

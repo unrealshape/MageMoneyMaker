@@ -345,7 +345,7 @@ local function UpdateTradeMoney()
   if not IsSecret(m) then tradeMoney = m or 0 end
 end
 
-local pendingCost, pendingTime, lastMoney = 0, 0, 0
+local pending, lastMoney = {}, 0
 
 local function MerchantPrice(index)
   if C_MerchantFrame and C_MerchantFrame.GetItemInfo then
@@ -370,20 +370,23 @@ local function OnBuyMerchantItem(index, qty)
   else
     cost = math.huge
   end
-  pendingCost = pendingCost + cost
-  pendingTime = GetTime()
-  FP:Add("runesBought", qty)
+  pending[#pending + 1] = { cost = cost, qty = qty, at = GetTime() }
 end
 
 local function OnMoney()
   local m = GetMoney()
   local delta = lastMoney - m
   lastMoney = m
-  if pendingCost > 0 and GetTime() - pendingTime >= 10 then pendingCost = 0 end
-  if delta > 0 and pendingCost > 0 then
-    local spent = math.min(delta, pendingCost)
-    pendingCost = (pendingCost == math.huge) and 0 or (pendingCost - spent)
-    FP:Add("spent", spent)
+  local now = GetTime()
+  while pending[1] and now - pending[1].at >= 10 do table.remove(pending, 1) end
+  -- a purchase counts only once money has left; failed ones expire unpaid
+  while delta > 0 and pending[1] do
+    local buy = table.remove(pending, 1)
+    local paid = delta
+    if buy.cost ~= math.huge and delta >= buy.cost then paid = buy.cost end
+    delta = delta - paid
+    FP:Add("spent", paid)
+    FP:Add("runesBought", buy.qty)
   end
 end
 
