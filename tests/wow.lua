@@ -15,7 +15,7 @@ local STUBS = {
   "SLASH_MAGEMONEYMAKER2", "MageMoneyMakerDB", "MageMoneyMaker", "C_Timer",
   "C_PartyInfo", "C_ChatInfo", "C_SpellBook", "C_Item", "C_MerchantFrame", "C_AddOns",
   "C_CurrencyInfo", "C_Spell",
-  "InviteUnit", "SendChatMessage", "IsPlayerSpell", "IsSpellKnown", "GetItemCount",
+  "InviteUnit", "UninviteUnit", "LeaveParty", "UnitIsUnit", "SendChatMessage", "IsPlayerSpell", "IsSpellKnown", "GetItemCount",
   "GetMerchantItemInfo", "GetAddOnMetadata", "GetCoinTextureString",
 }
 
@@ -394,6 +394,19 @@ local function install(w, opts)
   UnitName = function(unit)
     if unit == "player" then return opts.player end
     if unit == "NPC" then return state.trade.name, state.trade.realm end
+    local kind, index = unit:match("^(%a+)(%d+)$")
+    if kind ~= "party" and kind ~= "raid" then return end
+    index = tonumber(index)
+    -- the player takes the raid slot after the other members
+    if kind == "raid" and index == #state.group.members + 1 then return opts.player end
+    local name = state.group.members[index]
+    if name == nil or w.secrets[name] ~= nil then return name end
+    local short, realm = name:match("^(.-)%-(.+)$")
+    if short then return short, realm end
+    return name
+  end
+  UnitIsUnit = function(a, b)
+    return a == b or (b == "player" and a == "raid" .. (#state.group.members + 1))
   end
   UnitFactionGroup = function() return opts.faction end
   IsInGroup = function() return #state.group.members > 0 end
@@ -448,6 +461,16 @@ local function install(w, opts)
 
   local function invite(name) w.invites[#w.invites + 1] = name end
 
+  local function uninvite(name)
+    assert(state.hardware, "uninvite without hardware event")
+    w.kicks[#w.kicks + 1] = name
+  end
+
+  local function leaveParty()
+    assert(state.hardware, "leave without hardware event")
+    w.leaves = w.leaves + 1
+  end
+
   local function send(text, kind, language, target)
     assert(type(text) == "string", "chat message is not a string")
     assert(#text <= 255, "chat message is longer than 255 bytes")
@@ -469,6 +492,8 @@ local function install(w, opts)
 
   if opts.api == "legacy" then
     InviteUnit = invite
+    UninviteUnit = uninvite
+    LeaveParty = leaveParty
     SendChatMessage = send
     IsSpellKnown = known
     GetItemCount = itemCount
@@ -482,6 +507,8 @@ local function install(w, opts)
     assert(opts.api == "modern", "unknown api mode")
     C_PartyInfo = {
       InviteUnit = invite,
+      UninviteUnit = uninvite,
+      LeaveParty = leaveParty,
       ConvertToRaid = function()
         w.raidConversions = w.raidConversions + 1
         state.group.raid = true
@@ -528,7 +555,7 @@ function Wow.boot(options)
       merchant = { items = {}, fail = false },
       channels = copy(opts.channels), items = {}, hardware = false, whisperError = nil,
     },
-    invites = {}, sent = {}, blocked = {}, printed = {}, sounds = {},
+    invites = {}, kicks = {}, leaves = 0, sent = {}, blocked = {}, printed = {}, sounds = {},
     raidConversions = 0, timers = 0,
     frames = {}, named = {}, fontStrings = {}, tickers = {},
     secrets = setmetatable({}, { __mode = "k" }),

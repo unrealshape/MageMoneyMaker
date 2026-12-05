@@ -1,0 +1,69 @@
+local function G() return MageMoneyMaker.Group end
+
+test("members exclude the player in party and raid", function()
+  local w = Wow.boot({ members = { "Bob", "Cid-Other" } })
+  eq(G():Count(), 2)
+  local m = G():Members()
+  eq({ m[1].name, m[1].display, m[2].name, m[2].display }, { "Bob", "Bob", "Cid-Other", "Cid" })
+  w.state.group.raid = true
+  eq(#G():Members(), 2)
+end)
+
+test("kick is refused without lead", function()
+  local w = Wow.boot({ members = { "Bob" } })
+  w.state.group.leader = false; w.state.hardware = true
+  local okk, why = G():CanKick()
+  eq(okk, false); has(why, "Gruppenleiter")
+  eq(G():Kick("Bob"), false); eq(#w.kicks, 0)
+  w.state.group.raid = true; w.state.group.assistant = true
+  eq(G():Kick("Bob"), true); eq(w.kicks, { "Bob" })
+end)
+
+test("secret names are never compared", function()
+  local w = Wow.boot({ members = { "Bob" } })
+  w.state.group.members[2] = w:secret("Zed")
+  w.state.hardware = true
+  local m = G():Members()
+  eq({ m[2].secret, m[2].display, m[2].name }, { true, "Unbekannt", nil })
+  eq(G():KickAll(), 1); eq(w.kicks, { "Bob" })
+end)
+
+test("kick all confirm expires", function()
+  local w = Wow.boot({ members = { "Bob", "Cid" } })
+  w.state.hardware = true
+  eq(G():RequestKickAll(), "armed"); eq(G():IsArmed(), true)
+  w:advance(3.5)
+  eq(G():IsArmed(), false)
+  eq(G():RequestKickAll(), "armed"); eq(#w.kicks, 0)
+  w:advance(1)
+  eq(G():RequestKickAll(), "kicked"); eq(w.kicks, { "Bob", "Cid" })
+end)
+
+test("kick all on an empty group", function()
+  Wow.boot()
+  eq(G():RequestKickAll(), "empty"); eq(G():IsArmed(), false)
+end)
+
+test("leave only in a group", function()
+  local w = Wow.boot()
+  w.state.hardware = true
+  eq(G():Leave(), false); eq(w.leaves, 0)
+  w:join("Bob")
+  eq(G():Leave(), true); eq(w.leaves, 1)
+end)
+
+test("legacy client uses the global kick and leave", function()
+  local w = Wow.boot({ api = "legacy", members = { "Bob" } })
+  w.state.hardware = true
+  eq(G():Kick("Bob"), true); eq(G():Leave(), true)
+  eq({ #w.kicks, w.leaves }, { 1, 1 })
+end)
+
+test("roster and leader changes refresh the views", function()
+  local w = Wow.boot()
+  local n = 0
+  MageMoneyMaker.Events.onChange = function() n = n + 1 end
+  w:join("Bob")
+  w:fire("PARTY_LEADER_CHANGED")
+  eq(n, 2)
+end)

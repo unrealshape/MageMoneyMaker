@@ -1,0 +1,98 @@
+local _, ns = ...
+
+local Group = {}
+ns.Group = Group
+
+local GetTime = GetTime
+local KickFn = (C_PartyInfo and C_PartyInfo.UninviteUnit) or UninviteUnit
+local LeaveFn = (C_PartyInfo and C_PartyInfo.LeaveParty) or LeaveParty
+
+Group.CONFIRM_SECONDS = 3
+
+local armedAt
+
+local function IsSecret(v)
+  return issecretvalue and issecretvalue(v) or false
+end
+
+local function Member(unit)
+  local n, realm = UnitName(unit)
+  if IsSecret(n) or IsSecret(realm) then
+    return { display = "Unbekannt", secret = true }
+  end
+  -- the roster can be ahead of the unit data
+  if not n then return { display = "Unbekannt", secret = false } end
+  local name = (realm and realm ~= "") and (n .. "-" .. realm) or n
+  return { name = name, display = n, secret = false }
+end
+
+function Group:Count()
+  return IsInGroup() and GetNumGroupMembers() - 1 or 0
+end
+
+function Group:Members()
+  local members = {}
+  local count = self:Count()
+  if count == 0 then return members end
+  local raid = IsInRaid()
+  local prefix = raid and "raid" or "party"
+  -- raid units include the player, party units do not
+  for i = 1, raid and count + 1 or count do
+    local unit = prefix .. i
+    if not (raid and UnitIsUnit(unit, "player")) then
+      members[#members + 1] = Member(unit)
+    end
+  end
+  return members
+end
+
+function Group:CanKick()
+  if self:Count() == 0 then return false, "Niemand in der Gruppe" end
+  if IsInRaid() then
+    if not (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then
+      return false, "Nur Leiter oder Assistenten können Spieler entfernen."
+    end
+  elseif not UnitIsGroupLeader("player") then
+    return false, "Nur der Gruppenleiter kann Spieler entfernen."
+  end
+  return true
+end
+
+-- protected by the client: call only from a click handler
+function Group:Kick(name)
+  if IsSecret(name) or not name or not self:CanKick() or not KickFn then return false end
+  KickFn(name)
+  return true
+end
+
+function Group:KickAll()
+  if not self:CanKick() then return 0 end
+  local count = 0
+  for _, member in ipairs(self:Members()) do
+    if self:Kick(member.name) then count = count + 1 end
+  end
+  return count
+end
+
+function Group:IsArmed()
+  return armedAt ~= nil and GetTime() - armedAt <= self.CONFIRM_SECONDS
+end
+
+function Group:RequestKickAll()
+  if self:Count() == 0 then return "empty" end
+  if not self:CanKick() then return "denied" end
+  if self:IsArmed() then
+    armedAt = nil
+    self:KickAll()
+    return "kicked"
+  end
+  armedAt = GetTime()
+  return "armed"
+end
+
+function Group:Leave()
+  if not IsInGroup() or not LeaveFn then return false end
+  armedAt = nil
+  LeaveFn()
+  return true
+end

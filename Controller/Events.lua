@@ -66,7 +66,12 @@ function handlers.UNIT_SPELLCAST_SUCCEEDED(unit, _, spellID)
   if Availability:PortalBySpell(spellID) then ns.Stats:Add("portals", 1) end
 end
 
-function handlers.GROUP_ROSTER_UPDATE() Inviter:OnRoster() end
+function handlers.GROUP_ROSTER_UPDATE()
+  Inviter:OnRoster()
+  Events:Changed()
+end
+
+function handlers.PARTY_LEADER_CHANGED() Events:Changed() end
 
 local frame = CreateFrame("Frame")
 

@@ -15,6 +15,7 @@ Service\Messages.lua
 Service\Inviter.lua
 Service\Trade.lua
 Service\Merchant.lua
+Service\Group.lua
 Controller\Events.lua
 Controller\Commands.lua
 UI\Widgets.lua
