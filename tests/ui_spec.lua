@@ -71,7 +71,7 @@ test("tile states", function()
   eq(tileState(w, "TB"), "Nicht erlernt")
   click(w, "Org")
   eq(w:db().settings.dest.ORG, false)
-  eq(tileState(w, "Org"), "Aus · manuell")
+  eq(tileState(w, "Org"), "Aus - manuell")
   click(w, "Org", "RightButton")
   eq(w:db().settings.dest.ORG, nil)
   eq(tileState(w, "Org"), "An")
@@ -90,7 +90,7 @@ test("a click updates the open tooltip", function()
   local w = open()
   w:hover(w:byText("Org"))
   click(w, "Org")
-  eq(w:tooltip()[2], "Aus · manuell")
+  eq(w:tooltip()[2], "Aus - manuell")
 end)
 
 test("status pill toggles the scanner", function()
@@ -486,7 +486,7 @@ test("request buttons explain themselves", function()
   w:hover(row.invite)
   eq(w:tooltip(), { "Einladen", 'Lädt ein. Nach der Stadt wird nur gefragt, wenn "Begrüßung flüstern" an ist.' })
   w:hover(row.dismiss)
-  eq(w:tooltip(), { "×", "Anfrage verwerfen" })
+  eq(w:tooltip(), { "x", "Anfrage verwerfen" })
   eq(row.dismiss.text._color, MageMoneyMaker.Widgets.C.red)
 end)
 
@@ -495,8 +495,29 @@ test("paused request page says so", function()
   local f = w:frame("MageMoneyMakerFrame")
   w:chat("CHAT_MSG_CHANNEL", "lf mage", "Ann")
   w:slash("off")
-  ok(w:byText("Pausiert – keine Anfragen", f))
+  ok(w:byText("Pausiert: keine Anfragen", f))
   ok(w:byText("Anfragen", f))
+end)
+
+-- the default font may lack these, and a button whose only label is one would be invisible
+local MISSING_GLYPHS = {
+  ["\195\151"] = "a multiplication sign", ["\226\128\147"] = "an en dash", ["\194\183"] = "a middle dot",
+}
+
+test("UI strings keep to glyphs every font has", function()
+  local found = {}
+  for _, path in ipairs(Wow.tocFiles(ROOT)) do
+    if path:match("^UI/") then
+      local file = assert(io.open(ROOT .. "/" .. path, "rb"))
+      local source = file:read("*a")
+      file:close()
+      for glyph, name in pairs(MISSING_GLYPHS) do
+        if source:find(glyph, 1, true) then found[#found + 1] = path .. " has " .. name end
+      end
+    end
+  end
+  table.sort(found)
+  eq(found, {})
 end)
 
 local function near(a, b, label)

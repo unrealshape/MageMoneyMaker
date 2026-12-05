@@ -147,7 +147,7 @@ local function AdButton(parent, label)
     if not self.paused then self:SetBackdropColor(unpack(C.hover)) end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:AddLine(self.paused and "Werbung" or "Vorschau", 1, 1, 1)
-    local line = self.paused and "Pausiert – schalte den Scanner ein, um zu werben."
+    local line = self.paused and "Pausiert: ein Klick auf den Status schaltet wieder ein."
       or ns.Messages:BuildAd() or "Kein Service aktiv."
     GameTooltip:AddLine(line, 0.7, 0.7, 0.72, true)
     GameTooltip:Show()

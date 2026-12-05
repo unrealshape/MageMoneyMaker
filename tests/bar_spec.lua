@@ -281,7 +281,7 @@ test("paused advert buttons are disabled and explain why", function()
     eq(b.paused, true)
     eq(b.text._color, MageMoneyMaker.Widgets.C.muted)
     w:hover(b)
-    eq(w:tooltip(), { "Werbung", "Pausiert – schalte den Scanner ein, um zu werben." })
+    eq(w:tooltip(), { "Werbung", "Pausiert: ein Klick auf den Status schaltet wieder ein." })
     w:click(b)
   end
   eq(#w.sent, 0); eq(#w.blocked, 0)

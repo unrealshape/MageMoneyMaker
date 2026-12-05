@@ -9,7 +9,7 @@ ns.RequestPanel = RequestPanel
 
 local HEADER_H, ROW_H, GAP = 16, 18, 4
 local NAME_W, INVITE_W, DISMISS_W = 64, 52, 18
-local EMPTY, PAUSED = "Keine Anfragen", "Pausiert – keine Anfragen"
+local EMPTY, PAUSED = "Keine Anfragen", "Pausiert: keine Anfragen"
 -- rows move when a request arrives or leaves; a click already on its way must not hit the next player
 local SETTLE_SECONDS = 0.5
 
@@ -57,7 +57,7 @@ local function CreateRow(panel, width, index)
     end
   end
 
-  row.dismiss = Button(row, "×", Act(function(sender) ns.Requests:Dismiss(sender) end), "Anfrage verwerfen")
+  row.dismiss = Button(row, "x", Act(function(sender) ns.Requests:Dismiss(sender) end), "Anfrage verwerfen")
   row.dismiss:SetSize(DISMISS_W, 16)
   row.dismiss:SetPoint("RIGHT", -1, 0)
   row.dismiss.color = C.red

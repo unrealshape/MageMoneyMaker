@@ -30,7 +30,7 @@ local function CreateRow(panel, width, index)
   row.name:SetPoint("LEFT", 4, 0)
   row.name:SetWidth(width - 28 - DEST_W - 4)
   row.name:SetWordWrap(false)
-  row.kick = Button(row, "×", function()
+  row.kick = Button(row, "x", function()
     if row.changedAt and GetTime() - row.changedAt < SETTLE_SECONDS then return end
     ns.Group:Kick(row.member.name)
     panel:Refresh()
@@ -96,9 +96,12 @@ function GroupPanel.Create(parent, width, leaveLabel)
   local prev = Button(pager, "<", Turn(-1))
   prev:SetSize(22, PAGER_H)
   prev:SetPoint("LEFT", 0, 0)
+  -- a tooltip that only repeats the glyph tells nothing
+  prev.title = "Vorherige Seite"
   local nextPage = Button(pager, ">", Turn(1))
   nextPage:SetSize(22, PAGER_H)
   nextPage:SetPoint("RIGHT", 0, 0)
+  nextPage.title = "Nächste Seite"
   local pageText = Text(pager, 10, C.muted)
   pageText:SetPoint("CENTER")
 

@@ -74,7 +74,7 @@ local function CreateHeader()
   title:SetPoint("LEFT", PAD, 0)
   title:SetText("MoneyMaker")
 
-  local close = Link(head, "×", 15, function() frame:Hide() end)
+  local close = Link(head, "x", 15, function() frame:Hide() end)
   close:SetSize(18, 18)
   close:SetPoint("RIGHT", -3, 0)
   close:SetScript("OnEnter", function(self) self.text:SetTextColor(unpack(C.text)) end)
@@ -136,7 +136,7 @@ local function ShowIconTooltip(b)
   if not ns.Availability.known[d.key] then
     state = "Nicht erlernt"
   elseif ns.Settings.db.dest[d.key] ~= nil then
-    state = active and "An · manuell" or "Aus · manuell"
+    state = active and "An - manuell" or "Aus - manuell"
   else
     state = active and "An" or "Aus"
   end
