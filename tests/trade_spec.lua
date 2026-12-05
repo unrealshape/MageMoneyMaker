@@ -88,3 +88,25 @@ test("a second trade window resets the amount", function()
   complete(w)
   nothingBooked(w)
 end)
+
+local function tradeWithUnreadablePartner(secret)
+  local w = Wow.boot()
+  open(w, 10000)
+  complete(w)
+  eq(#w.sent, 1)
+  w.state.trade = { name = secret and w:secret("Bob") or nil, money = 10000 }
+  w:fire("TRADE_SHOW")
+  w:fire("TRADE_MONEY_CHANGED")
+  complete(w)
+  eq(w:db().stats.total.income, 20000)
+  eq(w:db().stats.total.trades, 2)
+  eq(#w.sent, 1)
+end
+
+test("no farewell when the next partner has no name", function()
+  tradeWithUnreadablePartner(false)
+end)
+
+test("no farewell when the next partner name is secret", function()
+  tradeWithUnreadablePartner(true)
+end)

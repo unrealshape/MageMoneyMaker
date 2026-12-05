@@ -313,6 +313,7 @@ function FP:WhisperPrice(target, d)
 end
 
 function FP:SayBye(target)
+  if not target then return end
   local s = MageMoneyMakerDB.settings
   if s.sendBye then Whisper(Fill(s.byeText, { name = Ambiguate(target, "none") }), target) end
 end
@@ -451,6 +452,7 @@ f:SetScript("OnEvent", function(_, event, ...)
 
   elseif event == "TRADE_SHOW" then
     tradeMoney = 0
+    tradePartner = nil
     local n, r = UnitName("NPC")
     if n and not IsSecret(n) then tradePartner = (r and r ~= "") and (n .. "-" .. r) or n end
   elseif event == "TRADE_MONEY_CHANGED" or event == "TRADE_ACCEPT_UPDATE" then
