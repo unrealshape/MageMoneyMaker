@@ -9,5 +9,8 @@ Data\Destinations.lua
 Data\Keywords.lua
 Repository\Settings.lua
 Repository\Stats.lua
+Service\Matcher.lua
+Service\Availability.lua
+Service\Messages.lua
 Core.lua
 UI.lua

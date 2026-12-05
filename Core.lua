@@ -3,25 +3,13 @@ local FP = {}
 ns.FP = FP
 _G.MageMoneyMaker = FP
 
-local find, lower, gsub, format = string.find, string.lower, string.gsub, string.format
+local lower = string.lower
 local GetTime, GetMoney = GetTime, GetMoney
 
 FP.DEST = ns.Destinations.list
 
-local function Print(...)
-  print("|cff66ccffMoneyMaker|r:", ...)
-end
-FP.Print = Print
-
-local function Money(c)
-  c = math.floor(c or 0)
-  local neg = c < 0
-  if neg then c = -c end
-  local f = (C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString) or GetCoinTextureString
-  local s = f and f(c) or format("%dg %ds %dc", c / 10000, (c / 100) % 100, c % 100)
-  return neg and ("-" .. s) or s
-end
-FP.Money = Money
+local Print, Debug = ns.Messages.Print, ns.Messages.Debug
+FP.Money = ns.Messages.Money
 
 local function IsSecret(v)
   return issecretvalue and issecretvalue(v) or false
@@ -33,56 +21,10 @@ ns.Stats.onChange = function()
   if ns.UI_Refresh then ns.UI_Refresh() end
 end
 
--- prebuilt so the chat handler allocates nothing
-local intentList, junkList = {}, {}
-
-local function pad(w) return " " .. lower(w) .. " " end
+local Matcher, Availability = ns.Matcher, ns.Availability
 
 function FP:BuildLists()
-  wipe(intentList); wipe(junkList)
-  for _, w in ipairs(ns.Keywords.intent) do intentList[#intentList + 1] = pad(w) end
-  for _, w in ipairs(ns.Settings.db.extraIntent) do intentList[#intentList + 1] = pad(w) end
-  for _, w in ipairs(ns.Keywords.junk) do junkList[#junkList + 1] = pad(w) end
-  for _, w in ipairs(ns.Settings.db.extraJunk) do junkList[#junkList + 1] = pad(w) end
-  for _, d in ipairs(self.DEST) do
-    d.pStrong, d.pWeak = {}, {}
-    local words = ns.Keywords.dest[d.key]
-    for _, w in ipairs(words.strong) do d.pStrong[#d.pStrong + 1] = pad(w) end
-    for _, w in ipairs(words.weak) do d.pWeak[#d.pWeak + 1] = pad(w) end
-  end
-end
-
-local function hasAny(text, list)
-  for i = 1, #list do
-    if find(text, list[i], 1, true) then return list[i] end
-  end
-end
-
-local function normalize(msg)
-  msg = lower(msg)
-  -- only spell links say what is wanted; item or quest names would cause false hits
-  msg = gsub(msg, "|hspell:.-|h(.-)|h", " %1 ")
-  msg = gsub(msg, "|h.-|h.-|h", " ")
-  msg = gsub(msg, "[%p%c]", " ")
-  msg = gsub(msg, "%s+", " ")
-  return " " .. msg .. " "
-end
-
-local function matchDest(text)
-  local weakHit
-  for _, d in ipairs(FP.DEST) do
-    if d.available then
-      if hasAny(text, d.pStrong) then return d end
-      if not weakHit and hasAny(text, d.pWeak) then weakHit = d end
-    end
-  end
-  return weakHit
-end
-
-local function activeService(text)
-  for _, d in ipairs(FP.DEST) do
-    if d.service and hasAny(text, d.pStrong) and FP:IsDestActive(d) then return d end
-  end
+  Matcher:Rebuild(ns.Settings.db.extraIntent, ns.Settings.db.extraJunk)
 end
 
 local recent = {}
@@ -106,10 +48,6 @@ local function CanInvite()
   return true
 end
 
-local function Debug(...)
-  if ns.Settings.db.debug then Print("|cffaaaaaa[debug]|r", ...) end
-end
-
 local EVENT_CHANNEL = {
   CHAT_MSG_CHANNEL = "CHANNEL",
   CHAT_MSG_SAY     = "SAY",
@@ -130,20 +68,23 @@ local function OnChat(event, msg, sender)
   local last = recent[sender]
   if last and now - last < s.cooldown then return end
 
-  local text = normalize(msg)
+  local text = Matcher.Normalize(msg)
 
-  local junk = hasAny(text, junkList)
+  local junk = Matcher:Junk(text)
   if junk then Debug("ignoriert (Junk '" .. junk .. "'):", msg) return end
 
-  if not (event == "CHAT_MSG_WHISPER" and s.whisperLoose) and not hasAny(text, intentList) then
+  if not (event == "CHAT_MSG_WHISPER" and s.whisperLoose) and not Matcher:Intent(text) then
     return
   end
 
-  local d = matchDest(text)
+  local d = Matcher:Destination(text, Availability.available)
   if not d then return end
   -- "water and port tb" can still be served with water when the portal cannot
-  if not FP:IsDestActive(d) then d = activeService(text) or d end
-  if not FP:IsDestActive(d) then Debug("Ziel " .. d.name .. " aus" .. (d.known and "" or " (nicht erlernt)") .. ":", msg) return end
+  if not Availability:IsActive(d) then
+    local service = Matcher:Service(text, Availability.available)
+    if service and Availability:IsActive(service) then d = service end
+  end
+  if not Availability:IsActive(d) then Debug("Ziel " .. d.name .. " aus" .. (Availability.known[d.key] and "" or " (nicht erlernt)") .. ":", msg) return end
   if UnitInParty(short) or UnitInRaid(short) then return end
 
   local ok, why = CanInvite()
@@ -152,121 +93,11 @@ local function OnChat(event, msg, sender)
   recent[sender] = now
   InviteFn(sender)
   Debug("eingeladen:", short, "->", d.name)
-  if s.whisperPrice then FP:WhisperPrice(sender, d) end
+  if s.whisperPrice then ns.Messages:Greet(sender, d) end
 end
 
-local SendChat = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-
--- chat messages are limited to 255 bytes; never cut inside a UTF-8 sequence
-local function Clip(text)
-  if #text <= 255 then return text end
-  local cut = 255
-  while cut > 0 do
-    local byte = text:byte(cut + 1)
-    if byte < 128 or byte > 191 then break end
-    cut = cut - 1
-  end
-  return text:sub(1, cut)
-end
-
-function FP:PriceText(raw)
-  raw = (raw or ""):match("^%s*(.-)%s*$")
-  if raw == "" then return nil end
-  if raw:match("^%d+$") then return raw .. "g" end
-  local gold, fraction = raw:match("^(%d+)[,.](%d+)$")
-  if gold then return gold .. "." .. fraction .. "g" end
-  local whole = raw:match("^(%d+)[,.]$")
-  if whole then return whole .. "g" end
-  return raw
-end
-
-local function ActiveNames(services)
-  local t = {}
-  for _, d in ipairs(FP.DEST) do
-    if d.available and (d.service and true or false) == services and FP:IsDestActive(d) then
-      t[#t + 1] = ns.Settings.db.german and d.name or d.en
-    end
-  end
-  return t
-end
-
-function FP:BuildAd()
-  local s = ns.Settings.db
-  local de = s.german
-  local parts = {}
-  local portals = ActiveNames(false)
-  local pp, wp = self:PriceText(s.portalPrice), self:PriceText(s.waterPrice)
-  if #portals > 0 then
-    parts[#parts + 1] = (de and "Portale nach " or "Portals to ") .. table.concat(portals, ", ")
-      .. (pp and (" - " .. pp) or "")
-  end
-  if #ActiveNames(true) > 0 then
-    parts[#parts + 1] = (de and "Wasser" or "Water") .. (wp and (" - " .. wp .. (de and " pro Stack" or " per stack")) or "")
-  end
-  if #parts == 0 then return nil end
-  return (de and "VK " or "WTS ") .. table.concat(parts, " // ")
-    .. (de and " // Einfach anschreiben, Einladung kommt sofort!" or " // Just whisper me, instant invite!")
-end
-
-local function FindChannel()
-  for _, name in ipairs({ "Trade", "Handel", "Trade - City", "Handel - Stadt" }) do
-    local id = GetChannelName(name)
-    if id and id > 0 then return id end
-  end
-end
-
--- must be called from a click: public chat requires a hardware event
-function FP:PostAd()
-  local msg = self:BuildAd()
-  if not msg then Print("Kein Service aktiv – nichts zu posten.") return end
-  msg = Clip(msg)
-  local id = FindChannel()
-  if id then
-    SendChat(msg, "CHANNEL", nil, id)
-  else
-    SendChat(msg, "YELL")
-    Print("Kein Handelschannel gefunden – stattdessen geschrien.")
-  end
-end
-
-local function Fill(template, vars)
-  return (template or ""):gsub("{(%w+)}", function(k) return vars[k] or ("{" .. k .. "}") end)
-end
-
-function FP:Offer(d)
-  local s = ns.Settings.db
-  local de = s.german
-  if d.service then
-    local wp = self:PriceText(s.waterPrice)
-    return (de and "Wasser: " or "Water: ") .. (wp and (wp .. (de and " pro Stack" or " per stack")) or (de and "Trinkgeld" or "tips"))
-  end
-  local pp = self:PriceText(s.portalPrice)
-  return (de and ("Portal nach " .. d.name) or ("Portal to " .. d.en)) .. ": " .. (pp or (de and "Trinkgeld" or "tips"))
-end
-
-local function Whisper(text, target)
-  text = text and text:match("^%s*(.-)%s*$")
-  if text and text ~= "" and target then
-    local ok, err = pcall(SendChat, Clip(text), "WHISPER", nil, target)
-    if not ok then Debug("Flüstern fehlgeschlagen:", err) end
-  end
-end
-
-function FP:WhisperPrice(target, d)
-  local s = ns.Settings.db
-  Whisper(Fill(s.greetText, {
-    name = Ambiguate(target, "none"),
-    angebot = self:Offer(d),
-    ziel = d.service and (s.german and "Wasser" or "Water") or (s.german and d.name or d.en),
-    preis = self:PriceText(d.service and s.waterPrice or s.portalPrice) or "",
-  }), target)
-end
-
-function FP:SayBye(target)
-  if not target then return end
-  local s = ns.Settings.db
-  if s.sendBye then Whisper(Fill(s.byeText, { name = Ambiguate(target, "none") }), target) end
-end
+function FP:BuildAd() return ns.Messages:BuildAd() end
+function FP:PostAd() ns.Messages:PostAd() end
 
 local tradeMoney, tradePartner = 0, nil
 
@@ -330,52 +161,20 @@ local function OnMoney()
   end
 end
 
-local portalSpells = {}
-
-local function SpellKnown(id)
-  if IsPlayerSpell then
-    local ok, r = pcall(IsPlayerSpell, id)
-    if ok and r then return true end
+-- UI.lua still reads the state from the destination entries
+local function RefreshAvailability()
+  local learned = Availability:Refresh()
+  for _, d in ipairs(FP.DEST) do
+    d.available, d.known = Availability.available[d.key], Availability.known[d.key]
   end
-  if C_SpellBook and C_SpellBook.IsSpellKnown then
-    local ok, r = pcall(C_SpellBook.IsSpellKnown, id)
-    if ok and r ~= nil then return r end
-  end
-  if IsSpellKnown then
-    local ok, r = pcall(IsSpellKnown, id)
-    if ok then return r end
-  end
-  return false
-end
-
-function FP:RefreshAvailability()
-  local faction = UnitFactionGroup("player")
-  for _, d in ipairs(self.DEST) do
-    local wasKnown = d.known
-    if d.service then
-      d.available = true
-      d.known = false
-      for _, id in ipairs(d.spells) do
-        if SpellKnown(id) then d.known = true break end
-      end
-    else
-      d.available = (d.faction == faction)
-      d.known = SpellKnown(d.portal)
-      portalSpells[d.portal] = d
-    end
-    if wasKnown == false and d.known and d.available then
-      local off = ns.Settings.db.dest[d.key] == false
-      Print("Neu gelernt: " .. d.name
-        .. (off and " – bleibt aus (von Hand ausgeschaltet)." or " – Einladungen dafür sind jetzt aktiv."))
-    end
+  for _, d in ipairs(learned or {}) do
+    local off = ns.Settings.db.dest[d.key] == false
+    Print("Neu gelernt: " .. d.name
+      .. (off and " – bleibt aus (von Hand ausgeschaltet)." or " – Einladungen dafür sind jetzt aktiv."))
   end
 end
 
-function FP:IsDestActive(d)
-  local v = ns.Settings.db.dest[d.key]
-  if v == nil then return d.known and true or false end
-  return v
-end
+function FP:IsDestActive(d) return Availability:IsActive(d) end
 
 local f = CreateFrame("Frame")
 FP.frame = f
@@ -396,7 +195,7 @@ f:SetScript("OnEvent", function(_, event, ...)
   elseif event == "PLAYER_LOGIN" then
     playerName = UnitName("player")
     lastMoney = GetMoney()
-    FP:RefreshAvailability()
+    RefreshAvailability()
     if BuyMerchantItem then hooksecurefunc("BuyMerchantItem", OnBuyMerchantItem) end
     lastGroupSize = IsInGroup() and GetNumGroupMembers() or 0
     loggedIn = true
@@ -405,7 +204,7 @@ f:SetScript("OnEvent", function(_, event, ...)
       .. (ns.Settings.db.enabled and "|cff00ff00AN|r" or "|cffff0000AUS|r") .. ".")
 
   elseif event == "SPELLS_CHANGED" then
-    FP:RefreshAvailability()
+    RefreshAvailability()
     if ns.UI_Refresh then ns.UI_Refresh() end
 
   elseif event == "TRADE_SHOW" then
@@ -422,7 +221,7 @@ f:SetScript("OnEvent", function(_, event, ...)
       if tradeMoney > 0 then
         ns.Stats:Add("income", tradeMoney)
         ns.Stats:Add("trades", 1)
-        FP:SayBye(tradePartner)
+        ns.Messages:Bye(tradePartner)
       end
       tradeMoney = 0
     elseif msg == ERR_TRADE_CANCELLED then
@@ -435,7 +234,7 @@ f:SetScript("OnEvent", function(_, event, ...)
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
     local unit, _, spellID = ...
     if unit ~= "player" or IsSecret(spellID) then return end
-    if portalSpells[spellID] then ns.Stats:Add("portals", 1) end
+    if Availability:PortalBySpell(spellID) then ns.Stats:Add("portals", 1) end
 
   elseif event == "GROUP_ROSTER_UPDATE" then
     local n = IsInGroup() and GetNumGroupMembers() or 0
@@ -464,7 +263,7 @@ end)
 
 -- stored in the same form as chat text, otherwise the word could never match
 local function AddWord(list, input, label)
-  local word = normalize(input):match("^%s*(.-)%s*$")
+  local word = Matcher.Normalize(input):match("^%s*(.-)%s*$")
   if word == "" then Print("kein gültiges Wort") return end
   for _, other in ipairs(list) do
     if other == word then Print("bereits vorhanden: " .. word) return end
@@ -505,7 +304,7 @@ SlashCmdList.MAGEMONEYMAKER = function(input)
     ns.Stats:ResetSession()
     Print("Sitzungsstatistik zurückgesetzt.")
   elseif cmd == "werbung" then
-    local m = FP:BuildAd(); Print("Vorschau: " .. (m or "–"))
+    local m = ns.Messages:BuildAd(); Print("Vorschau: " .. (m or "–"))
   else
     Print("/mmm – Fenster | /mmm werbung (Vorschau) | /mmm on|off | /mmm debug | /mmm junk <wort> | /mmm kauf <wort> | /mmm cd <sek> | /mmm reset")
   end
