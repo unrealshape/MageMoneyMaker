@@ -4,9 +4,10 @@ ns.Keywords = {
   intent = {
     "wtb", "lf", "lfp", "need", "needs", "ned", "port", "ports", "portal", "portals", "prt",
     "mage", "mages", "inv", "invite", "buy", "buying", "any", "anyone", "looking",
-    "suche", "brauche", "pls", "plz",
+    "suche", "brauche", "kaufe", "pls", "plz", "please", "bitte",
   },
   invite = { "inv", "invite" },
+  port = { "port", "ports", "portal", "portals", "prt" },
   request = { "port", "ports", "portal", "portals", "prt", "mage", "mages" },
   junk = {
     "wts", "selling", "sell", "verkaufe", "offering", "whisper", "pst", "w me",
@@ -14,13 +15,14 @@ ns.Keywords = {
     "lfm", "lfg", "all cities", "alle städte", "tips", "trinkgeld", "boost",
     "vk", "flüster", "flüstere", "flüstert",
   },
-  -- whispers that mention an invite without asking for one: <prefix> <link> <noun>
+  -- whispers that mention an invite or a service without asking for one: <prefix> <link> <noun>
   refusal = {
     {
       prefix = { "thanks", "thank you", "thank u", "thx", "ty", "tyvm", "danke", "dankeschön" },
       link = { "for", "for the", "for an", "for ur", "for your", "4", "4 the",
         "für", "für die", "für den", "für das", "für deine", "für deinen", "fürs" },
-      noun = { "inv", "invite", "inviting", "einladung" },
+      noun = { "inv", "invite", "inviting", "einladung", "port", "ports", "portal", "portals",
+        "water", "waters", "drink", "drinks", "wasser" },
     },
     {
       prefix = { "no", "not", "dont", "don t", "do not", "stop", "kein", "keine", "keinen", "nicht" },

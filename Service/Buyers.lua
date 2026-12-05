@@ -4,9 +4,11 @@ local Buyers = {}
 ns.Buyers = Buyers
 
 local GetTime = GetTime
-local Matcher, Availability = ns.Matcher, ns.Availability
+local Matcher, Availability, Messages = ns.Matcher, ns.Availability, ns.Messages
 
 Buyers.PENDING_SECONDS = 300
+-- an invite younger than this is still open; after it the normal chat path invites again
+Buyers.INVITE_SECONDS = 60
 
 -- session only, keyed by Ambiguate(name, "none") so chat senders match roster names
 local entries = {}
@@ -35,13 +37,23 @@ function Buyers:Has(sender)
   return entries[Ambiguate(sender, "none")] ~= nil
 end
 
+-- true when msg answered an open invite or came from a joined buyer: the caller must not
+-- invite again, and the greeting for the newly named destination is already sent
 function Buyers:Learn(sender, msg)
   if IsSecret(msg) or not msg or not self:Has(sender) then return false end
+  local text = Matcher.Normalize(msg)
+  -- "thanks for the port to org" names a city without asking for it
+  if Matcher:Refusal(text) then return false end
   local entry = entries[Ambiguate(sender, "none")]
-  local d = Matcher:ClearDestination(Matcher.Normalize(msg), Availability.available)
+  local d = Matcher:ClearDestination(text, Availability.available)
   if not d or d == entry.dest then return false end
+  -- "can i also get water" from a portal buyer still wants the portal first
+  if d.service and entry.dest and not entry.dest.service then return false end
+  local wasUnknown = not entry.dest
   entry.dest = d
   if self.onChange then self.onChange() end
+  if not wasUnknown or not (entry.joined or GetTime() - entry.at < self.INVITE_SECONDS) then return false end
+  if ns.Settings.db.whisperPrice and Availability:IsActive(d) then Messages:Greet(sender, d) end
   return true
 end
 

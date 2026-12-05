@@ -9,6 +9,7 @@ local destinations, keywords = ns.Destinations.list, ns.Keywords
 -- prebuilt so the chat handler allocates nothing
 local intentList, junkList, strong, weak = {}, {}, {}, {}
 local inviteList, requestList, buyList, placeList, refusalList = {}, {}, {}, {}, {}
+local portList, refusalPrefixList = {}, {}
 
 local function padded(...)
   local list = {}
@@ -22,6 +23,17 @@ local function hasAny(text, list)
   for i = 1, #list do
     if find(text, list[i], 1, true) then return list[i] end
   end
+end
+
+-- counts at most limit + 1 words; Normalize may leave double spaces at the ends
+local function Words(text, limit)
+  local n, pos = 0, 1
+  while n <= limit do
+    local _, last = find(text, "%S+", pos)
+    if not last then break end
+    n, pos = n + 1, last + 1
+  end
+  return n
 end
 
 function Matcher.Normalize(msg)
@@ -38,6 +50,7 @@ function Matcher:Rebuild(extraIntent, extraJunk)
   intentList = padded(keywords.intent, extraIntent)
   junkList = padded(keywords.junk, extraJunk)
   inviteList = padded(keywords.invite)
+  portList = padded(keywords.port)
   requestList = padded(keywords.request)
   -- a port word alone must not count as its own buy word
   local isRequest = {}
@@ -48,9 +61,10 @@ function Matcher:Rebuild(extraIntent, extraJunk)
       if not isRequest[lower(w)] then buyList[#buyList + 1] = " " .. lower(w) .. " " end
     end
   end
-  refusalList = {}
+  refusalList, refusalPrefixList = {}, {}
   for _, group in ipairs(keywords.refusal) do
     for _, prefix in ipairs(group.prefix) do
+      refusalPrefixList[#refusalPrefixList + 1] = " " .. prefix .. " "
       for _, link in ipairs(group.link) do
         local head = link == "" and prefix or (prefix .. " " .. link)
         for _, noun in ipairs(group.noun) do
@@ -79,12 +93,20 @@ function Matcher:Invite(text)
   return hasAny(text, inviteList)
 end
 
+-- the full list has every prefix, link and noun combined; most whispers have no prefix at all
 function Matcher:Refusal(text)
+  if not hasAny(text, refusalPrefixList) then return end
   return hasAny(text, refusalList)
 end
 
 function Matcher:Request(text)
   return hasAny(text, requestList) and hasAny(text, buyList)
+end
+
+-- a whisper like "port pls" or "portal?" asks as clearly as "inv"
+function Matcher:PortRequest(text)
+  if not hasAny(text, portList) then return end
+  if hasAny(text, buyList) or Words(text, 1) == 1 then return true end
 end
 
 function Matcher:NamesPlace(text)

@@ -65,8 +65,8 @@ local function Invite(sender, short, d, s)
 end
 
 function Inviter:OnChat(event, msg, sender)
-  -- destination answers count even inside the cooldown
-  if event == "CHAT_MSG_WHISPER" and Buyers:Has(sender) then Buyers:Learn(sender, msg) end
+  -- destination answers count even inside the cooldown; an answered open invite is done
+  if event == "CHAT_MSG_WHISPER" and Buyers:Has(sender) and Buyers:Learn(sender, msg) then return end
   local s = ns.Settings.db
   if not s.enabled or not s.channels[self.CHANNEL_OF[event]] then return end
   if IsSecret(msg) or IsSecret(sender) then return end
@@ -98,7 +98,7 @@ function Inviter:OnChat(event, msg, sender)
       if Matcher:Request(text) and not Matcher:NamesPlace(text) then ns.Requests:Add(sender, msg) end
       return
     end
-    if not Matcher:Invite(text) or Matcher:NamesPlace(text) then return end
+    if Matcher:NamesPlace(text) or not (Matcher:Invite(text) or Matcher:PortRequest(text)) then return end
   else
     -- "water and port tb" can still be served with water when the portal cannot
     if not Availability:IsActive(d) then

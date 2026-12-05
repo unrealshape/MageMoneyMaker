@@ -17,6 +17,16 @@ local function others(count)
   for i = 1, count do members[i] = "Member" .. i end
   return members
 end
+local function linesWith(w, needle)
+  local n = 0
+  for _, line in ipairs(w.printed) do
+    if line:find(needle, 1, true) then n = n + 1 end
+  end
+  return n
+end
+local function greeting(city)
+  return { "Hi Buyer! Portal to " .. city .. ": 1g. Please open trade once you're in the group.", "WHISPER", nil, "Buyer" }
+end
 
 test("invite words", function()
   Wow.boot()
@@ -36,8 +46,8 @@ end)
 
 test("extra buy words count for requests", function()
   local w = Wow.boot()
-  w:slash("kauf bitte")
-  ok(M():Request(norm("bitte portal")))
+  w:slash("kauf gimme")
+  ok(M():Request(norm("gimme portal")))
 end)
 
 test("a place is named regardless of faction, weak words do not count", function()
@@ -196,13 +206,13 @@ test("requests naming a place, junk or no buy word are not listed", function()
   eq(R():Count(), 0)
 end)
 
-test("say and yell are collected, whispers are not", function()
+test("say and yell are collected, whispers are invited", function()
   local w = Wow.boot()
   w:chat("CHAT_MSG_SAY", "need a port", "Ann")
   w:chat("CHAT_MSG_YELL", "wtb portal", "Bob")
   whisper(w, "need a port", "Cid")
   eq(R():Count(), 2)
-  eq(#w.invites, 0)
+  eq(w.invites, { "Cid" })
 end)
 
 test("newest first, one per player, five at most", function()
@@ -444,4 +454,155 @@ test("a known but switched off destination is neither asked nor offered", functi
   eq(#w.invites, 2)
   eq(B():Label("Buyer"), "Orgrimmar")
   eq(#w.sent, 1)
+end)
+
+test("a port request needs a separate buy word or stands alone", function()
+  Wow.boot()
+  for _, msg in ipairs({ "port pls", "wtb portal", "need a port", "Portal?", "can i buy a port", "prt", "ports!" }) do
+    eq(M():PortRequest(norm(msg)), true, msg)
+  end
+  for _, msg in ipairs({ "thanks for the port", "nice portal", "portal portal", "need a mage", "pls", "" }) do
+    eq(M():PortRequest(norm(msg)), nil, msg)
+  end
+end)
+
+test("a whispered port request without a city invites and asks for the city", function()
+  local w = Wow.boot()
+  for i, msg in ipairs({ "port pls", "wtb portal", "need a port", "portal?", "can i buy a port" }) do
+    whisper(w, msg, "P" .. i)
+    eq(#w.invites, i, msg)
+    eq(w.sent[i], { ASK, "WHISPER", nil, "P" .. i }, msg)
+    eq(B():Label("P" .. i), "?", msg)
+  end
+end)
+
+test("port words without a request do not invite", function()
+  local w = Wow.boot()
+  for i, msg in ipairs({ "thanks for the port", "nice portal", "port to sw pls", "need a mage for ubrs" }) do
+    whisper(w, msg, "P" .. i)
+    eq(w.invites, {}, msg)
+  end
+  eq(#w.sent, 0)
+end)
+
+test("naming the city after a whispered request greets once with the price", function()
+  local w = Wow.boot()
+  whisper(w, "port pls")
+  w:advance(5)
+  whisper(w, "org")
+  eq(#w.invites, 1)
+  eq(w.sent, { { ASK, "WHISPER", nil, "Buyer" }, greeting("Orgrimmar") })
+  eq(linesWith(w, "eingeladen"), 1)
+  eq(B():Label("Buyer"), "Orgrimmar")
+  w:advance(5)
+  whisper(w, "org pls")
+  whisper(w, "uc")
+  eq(#w.sent, 2)
+  eq(B():Label("Buyer"), "Unterstadt")
+end)
+
+test("an answer to an open invite ends the whisper even without cooldown", function()
+  local w = Wow.boot()
+  w:slash("cd 0")
+  whisper(w, "inv")
+  whisper(w, "org")
+  eq(#w.invites, 1)
+  eq(w.sent, { { ASK, "WHISPER", nil, "Buyer" }, greeting("Orgrimmar") })
+  eq(linesWith(w, "eingeladen"), 1)
+end)
+
+test("a joined buyer is greeted when naming the city later", function()
+  local w = Wow.boot()
+  whisper(w, "inv")
+  w:join("Buyer")
+  w:advance(120)
+  w:chat("CHAT_MSG_PARTY", "uc pls", "Buyer")
+  eq(w.sent[2], greeting("Undercity"))
+  w:chat("CHAT_MSG_RAID", "org", "Buyer")
+  eq(#w.sent, 2)
+  eq(B():Label("Buyer"), "Orgrimmar")
+
+  w = Wow.boot()
+  whisper(w, "inv")
+  w:join("Buyer")
+  w:advance(120)
+  whisper(w, "org")
+  eq(#w.invites, 1)
+  eq(w.sent[2], greeting("Orgrimmar"))
+end)
+
+test("an answer to an expired invite invites and greets once", function()
+  local w = Wow.boot()
+  whisper(w, "inv")
+  w:advance(61)
+  whisper(w, "org")
+  eq(w.invites, { "Buyer", "Buyer" })
+  eq(w.sent, { { ASK, "WHISPER", nil, "Buyer" }, greeting("Orgrimmar") })
+  eq(linesWith(w, "eingeladen"), 2)
+end)
+
+test("an answer is not greeted without the option or for an inactive destination", function()
+  local w = Wow.boot()
+  w:db().settings.whisperPrice = false
+  whisper(w, "inv"); whisper(w, "org")
+  eq(#w.sent, 0)
+  eq(B():Label("Buyer"), "Orgrimmar")
+
+  w = Wow.boot()
+  w:db().settings.dest.ORG = false
+  whisper(w, "inv"); whisper(w, "org")
+  eq(#w.sent, 1)
+  eq(B():Label("Buyer"), "Orgrimmar")
+end)
+
+test("learning never replaces a known city by water", function()
+  local w = Wow.boot()
+  whisper(w, "inv org")
+  w:advance(5)
+  whisper(w, "can i also get water")
+  eq(B():Label("Buyer"), "Orgrimmar")
+  w:join("Buyer")
+  w:chat("CHAT_MSG_PARTY", "water too pls", "Buyer")
+  eq(B():Label("Buyer"), "Orgrimmar")
+  eq(#w.sent, 1)
+end)
+
+test("water is learned when nothing was known", function()
+  local w = Wow.boot()
+  whisper(w, "inv")
+  whisper(w, "water pls")
+  eq(B():Label("Buyer"), "Wasser")
+  eq(w.sent[2][1], "Hi Buyer! Water: 20s per stack. Please open trade once you're in the group.")
+end)
+
+test("whispered thanks for a port or water never invite", function()
+  local w = Wow.boot()
+  for i, msg in ipairs({ "thanks for the port to org", "ty for the water", "danke für das portal" }) do
+    whisper(w, msg, "P" .. i)
+    eq(w.invites, {}, msg)
+  end
+  eq(#w.sent, 0)
+  whisper(w, "thanks, another port to uc pls", "Next")
+  eq(w.invites, { "Next" })
+end)
+
+test("thanks of an invited buyer are neither learned nor greeted", function()
+  local w = Wow.boot()
+  whisper(w, "inv")
+  whisper(w, "thanks for the port to org")
+  w:join("Buyer")
+  w:chat("CHAT_MSG_PARTY", "thx for the portal to uc", "Buyer")
+  eq(B():Label("Buyer"), "?")
+  eq(#w.sent, 1)
+end)
+
+test("please, bitte and kaufe are buy words", function()
+  local w = Wow.boot()
+  channel(w, "org please", "A")
+  channel(w, "Unterstadt bitte", "B")
+  channel(w, "kaufe wasser", "C")
+  whisper(w, "portal bitte", "D")
+  channel(w, "verkaufe wasser", "E")
+  eq(w.invites, { "A", "B", "C", "D" })
+  ok(M():Request(norm("please, a port")))
 end)
