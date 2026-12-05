@@ -296,8 +296,8 @@ function Inviter:OnInviteFailed(name, reason)
     end
     what = " konnte nicht eingeladen werden"
   end
-  ns.Requests:Add(sender, msg or "", dest, true)
-  Messages.Print(short .. what .. " - steht unter Anfragen.")
+  local isListed = ns.Requests:Add(sender, msg or "", dest, true)
+  Messages.Print(short .. what .. (isListed and " - steht unter Anfragen." or "."))
   return true
 end
 

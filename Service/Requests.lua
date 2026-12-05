@@ -9,11 +9,13 @@ local Names, Messages, Buyers = ns.Names, ns.Messages, ns.Buyers
 Requests.MAX = 5
 Requests.TTL = 120
 Requests.ANNOUNCE_SECONDS = 120
+Requests.LINE_SECONDS = 5
 
 -- session only, newest first
 local list = {}
 -- Names.Key -> time of the last chat line about a new request
 local announced = {}
+local lastLine
 
 local function Find(sender)
   local key = Names.Key(sender)
@@ -41,23 +43,36 @@ local function Announce(entry)
   for key, at in pairs(announced) do
     if now - at >= Requests.ANNOUNCE_SECONDS then announced[key] = nil end
   end
-  if announced[entry.key] then return end
-  announced[entry.key] = now
+  if announced[entry.key] or (lastLine and now - lastLine < Requests.LINE_SECONDS) then return end
+  announced[entry.key], lastLine = now, now
   Messages.Print("Anfrage: " .. entry.name .. " -> " .. Buyers.DestLabel(entry.dest))
 end
 
+-- a full list gives up the oldest entry without a destination, which may be the new one,
+-- before it gives up the oldest recognized one
+local function Trim()
+  if #list <= Requests.MAX then return end
+  for i = #list, 1, -1 do
+    if not list[i].dest then return table.remove(list, i) end
+  end
+  return table.remove(list)
+end
+
 -- the destination lets a later click greet with the price instead of asking for the city;
--- quiet: the caller prints its own line
+-- quiet: the caller prints its own line; returns whether the sender is on the list now
 function Requests:Add(sender, msg, d, quiet)
-  if Names.InGroup(sender) then return end
-  local known = Remove(sender)
+  if Names.InGroup(sender) then return false end
+  local i = Find(sender)
+  local old = i and table.remove(list, i)
   local entry = {
-    sender = sender, key = Names.Key(sender), name = Ambiguate(sender, "none"), text = msg, at = GetTime(), dest = d,
+    sender = sender, key = Names.Key(sender), name = Ambiguate(sender, "none"), text = msg, at = GetTime(),
+    dest = d or (old and old.dest),
   }
   table.insert(list, 1, entry)
-  list[self.MAX + 1] = nil
-  if not known and not quiet then Announce(entry) end
+  if Trim() == entry then return false end
+  if not old and not quiet then Announce(entry) end
   Changed()
+  return true
 end
 
 function Requests:Dest(sender)

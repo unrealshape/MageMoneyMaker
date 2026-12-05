@@ -302,3 +302,74 @@ test("a new double accept needs a new unaccept before the latch drops", function
   completeTrade(w)
   eq(w:db().stats.total.income, 10000)
 end)
+
+local function destination(key)
+  for _, d in ipairs(M().Destinations.list) do
+    if d.key == key then return d end
+  end
+end
+
+local function listed()
+  local t = {}
+  for i, e in ipairs(M().Requests:List()) do t[i] = e.name end
+  return t
+end
+
+test("a new unclear request never pushes out a recognized one", function()
+  local w = Wow.boot()
+  local R, org = M().Requests, destination("ORG")
+  for i = 1, 5 do R:Add("P" .. i, "x", org) end
+  w:advance(5)
+  local before = linesWith(w, "Anfrage:")
+  eq(R:Add("Unclear", "x"), false)
+  eq(listed(), { "P5", "P4", "P3", "P2", "P1" })
+  eq(linesWith(w, "Anfrage:"), before)
+  eq(R:Add("P6", "x", org), true)
+  eq(listed(), { "P6", "P5", "P4", "P3", "P2" })
+end)
+
+test("the oldest unclear request is pushed out first", function()
+  Wow.boot()
+  local R, org = M().Requests, destination("ORG")
+  R:Add("A", "x", org)
+  R:Add("B", "x")
+  R:Add("C", "x", org)
+  R:Add("D", "x")
+  R:Add("E", "x", org)
+  R:Add("F", "x")
+  eq(listed(), { "F", "E", "D", "C", "A" })
+  R:Add("G", "x", org)
+  eq(listed(), { "G", "F", "E", "C", "A" })
+end)
+
+test("an unclear repeat keeps the recognized destination", function()
+  Wow.boot()
+  local R = M().Requests
+  R:Add("A", "x", destination("ORG"))
+  R:Add("A", "lf mage")
+  eq(R:Dest("A").key, "ORG")
+end)
+
+test("a failed buyer who does not fit on the list is not said to be listed", function()
+  local w = Wow.boot()
+  whisper(w, "inv")
+  local org = destination("ORG")
+  for i = 1, 5 do M().Requests:Add("P" .. i, "x", org) end
+  grouped(w, "Buyer")
+  eq(linesWith(w, "steht unter Anfragen"), 0)
+  eq(linesWith(w, "Buyer ist schon in einer Gruppe."), 1)
+end)
+
+test("request lines are printed at most once in five seconds", function()
+  local w = Wow.boot()
+  local R = M().Requests
+  R:Add("A", "x")
+  R:Add("B", "x")
+  w:advance(4)
+  R:Add("C", "x")
+  eq(linesWith(w, "Anfrage:"), 1)
+  w:advance(1)
+  R:Add("D", "x")
+  eq(linesWith(w, "Anfrage:"), 2)
+  eq(linesWith(w, "Anfrage: D -> ?"), 1)
+end)
