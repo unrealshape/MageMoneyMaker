@@ -47,6 +47,8 @@ function Group:Members()
 end
 
 function Group:CanKick()
+  -- a missing function cannot be fixed by any group state, so it is reported first
+  if not KickFn then return false, "Entfernen ist in diesem Client nicht verfügbar." end
   if self:Count() == 0 then return false, "Niemand in der Gruppe" end
   if IsInRaid() then
     if not (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then
@@ -95,8 +97,14 @@ function Group:RequestKickAll()
   return "armed"
 end
 
+function Group:CanLeave()
+  if not LeaveFn then return false, "Verlassen ist in diesem Client nicht verfügbar." end
+  if not IsInGroup() then return false, "Niemand in der Gruppe" end
+  return true
+end
+
 function Group:Leave()
-  if not IsInGroup() or not LeaveFn then return false end
+  if not self:CanLeave() then return false end
   armedAt, leaveArmedAt = nil, nil
   LeaveFn()
   return true
@@ -113,6 +121,7 @@ end
 function Group:RequestLeave()
   local armed = self:IsLeaveArmed()
   if not IsInGroup() then return "empty" end
+  if not self:CanLeave() then return "denied" end
   if armed then
     return self:Leave() and "left" or "denied"
   end

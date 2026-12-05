@@ -162,3 +162,64 @@ test("an emptied group disarms leave", function()
   eq(G():RequestLeave(), "armed")
   eq(w.leaves, 0)
 end)
+
+local NO_KICK = "Entfernen ist in diesem Client nicht verfügbar."
+local NO_LEAVE = "Verlassen ist in diesem Client nicht verfügbar."
+
+test("a client without a kick function refuses every removal", function()
+  for _, case in ipairs({ { "modern", "C_PartyInfo.UninviteUnit" }, { "legacy", "UninviteUnit" } }) do
+    local api = case[1]
+    local w = Wow.boot({ api = api, members = { "Bob", "Cid" }, without = { case[2] } })
+    w.state.hardware = true
+    eq({ G():CanKick() }, { false, NO_KICK }, api)
+    eq(G():Kick("Bob"), false, api)
+    eq(G():KickAll(), 0, api)
+    eq(G():RequestKickAll(), "denied", api)
+    eq(G():IsArmed(), false, api)
+    eq(#w.kicks, 0, api)
+  end
+end)
+
+test("the missing kick function is reported before the group state", function()
+  local w = Wow.boot({ without = { "C_PartyInfo.UninviteUnit" } })
+  eq({ G():CanKick() }, { false, NO_KICK })
+  eq(G():RequestKickAll(), "empty")
+  w:join("Bob")
+  w.state.group.leader = false
+  eq({ G():CanKick() }, { false, NO_KICK })
+end)
+
+test("leave is only possible inside a group", function()
+  local w = Wow.boot()
+  eq({ G():CanLeave() }, { false, "Niemand in der Gruppe" })
+  w:join("Bob")
+  eq({ G():CanLeave() }, { true })
+end)
+
+test("a client without a leave function never leaves and never arms", function()
+  for _, case in ipairs({ { "modern", "C_PartyInfo.LeaveParty" }, { "legacy", "LeaveParty" } }) do
+    local api = case[1]
+    local w = Wow.boot({ api = api, members = { "Bob" }, without = { case[2] } })
+    w.state.hardware = true
+    eq({ G():CanLeave() }, { false, NO_LEAVE }, api)
+    eq(G():Leave(), false, api)
+    eq(G():RequestLeave(), "denied", api)
+    eq(G():IsLeaveArmed(), false, api)
+    eq(w.leaves, 0, api)
+  end
+end)
+
+test("the missing leave function is reported before the group state", function()
+  local w = Wow.boot({ without = { "C_PartyInfo.LeaveParty" } })
+  eq({ G():CanLeave() }, { false, NO_LEAVE })
+  eq(G():RequestLeave(), "empty")
+end)
+
+test("a client without both functions still lists and counts the group", function()
+  local w = Wow.boot({ members = { "Bob" }, without = { "C_PartyInfo.UninviteUnit", "C_PartyInfo.LeaveParty" } })
+  eq(G():Count(), 1)
+  eq(#G():Members(), 1)
+  eq(G():RequestLeave(), "denied")
+  eq(G():RequestKickAll(), "denied")
+  eq({ #w.kicks, w.leaves }, { 0, 0 })
+end)

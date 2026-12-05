@@ -663,6 +663,15 @@ function Wow.boot(options)
 
   for _, name in ipairs(STUBS) do _G[name] = nil end
   install(w, opts)
+  -- functions this client lacks, such as "C_PartyInfo.UninviteUnit" or "InviteUnit"
+  for _, name in ipairs(opts.without or {}) do
+    local library, field = name:match("^(.-)%.(.+)$")
+    if library then
+      if _G[library] then _G[library][field] = nil end
+    else
+      _G[name] = nil
+    end
+  end
   MageMoneyMakerDB = opts.db
 
   local ns = {}
