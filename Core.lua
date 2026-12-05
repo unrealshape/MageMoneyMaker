@@ -525,7 +525,7 @@ f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 C_Timer.NewTicker(300, function()
   local now = GetTime()
   for k, t in pairs(recent) do
-    if now - t > 600 then recent[k] = nil end
+    if now - t > math.max(600, MageMoneyMakerDB.settings.cooldown) then recent[k] = nil end
   end
 end)
 
@@ -551,9 +551,13 @@ SlashCmdList.MAGEMONEYMAKER = function(input)
   elseif cmd == "kauf" and rest ~= "" then
     table.insert(s.extraIntent, lower(rest)); FP:BuildLists()
     Print("Kaufwort hinzugefügt: " .. rest)
-  elseif cmd == "cd" and tonumber(rest) then
-    s.cooldown = tonumber(rest)
-    Print("Cooldown pro Spieler: " .. s.cooldown .. " s")
+  elseif cmd == "cd" then
+    if rest:match("^%d+$") then
+      s.cooldown = tonumber(rest)
+      Print("Cooldown pro Spieler: " .. s.cooldown .. " s")
+    else
+      Print("Cooldown: ganze Zahl ab 0, z. B. /mmm cd 60")
+    end
   elseif cmd == "reset" then
     FP.session = NewBucket()
     Print("Sitzungsstatistik zurückgesetzt.")

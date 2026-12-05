@@ -57,3 +57,37 @@ test("an unknown command prints the help line", function()
   w:slash("bogus")
   has(last(w), "/mmm cd <sek>")
 end)
+
+local function whisperOrg(w)
+  w:chat("CHAT_MSG_WHISPER", "org", "Buyer")
+end
+
+test("cd rejects anything but a whole number from zero", function()
+  local w = Wow.boot()
+  for _, input in ipairs({ "cd -5", "cd abc", "cd 1.5", "cd" }) do
+    w:slash(input)
+    eq(w:db().settings.cooldown, 60, input)
+    has(last(w), "/mmm cd 60", input)
+  end
+end)
+
+test("cd zero allows an invite for every message", function()
+  local w = Wow.boot()
+  w:slash("cd 0")
+  eq(w:db().settings.cooldown, 0)
+  whisperOrg(w)
+  whisperOrg(w)
+  eq(#w.invites, 2)
+end)
+
+test("a cooldown longer than the cleanup age is honoured", function()
+  local w = Wow.boot()
+  w:slash("cd 2000")
+  whisperOrg(w)
+  w:advance(1000)
+  whisperOrg(w)
+  eq(#w.invites, 1)
+  w:advance(1001)
+  whisperOrg(w)
+  eq(#w.invites, 2)
+end)
