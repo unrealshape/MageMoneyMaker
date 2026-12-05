@@ -543,7 +543,7 @@ f:SetScript("OnEvent", function(_, event, ...)
     tradeMoney = 0
     tradePartner = nil
     local n, r = UnitName("NPC")
-    if n and not IsSecret(n) then tradePartner = (r and r ~= "") and (n .. "-" .. r) or n end
+    if n and not IsSecret(n) and not IsSecret(r) then tradePartner = (r and r ~= "") and (n .. "-" .. r) or n end
   elseif event == "TRADE_MONEY_CHANGED" or event == "TRADE_ACCEPT_UPDATE" then
     UpdateTradeMoney()
   elseif event == "UI_INFO_MESSAGE" then
