@@ -81,7 +81,7 @@ local function CreateHeader()
   close:SetScript("OnLeave", function(self) self.text:SetTextColor(unpack(C.muted)) end)
 
   statusPill = Widgets.StatusPill(head)
-  statusPill:SetSize(66, 18)
+  statusPill:SetSize(ns.Inviter.notMage and 84 or 66, 18)
   statusPill:SetPoint("RIGHT", close, "LEFT", -4, 0)
   -- tighter than on the bar, "Pausiert" has to fit
   statusPill.dot:SetPoint("LEFT", 5, 0)

@@ -411,3 +411,63 @@ test("the slash command before login does nothing and raises nothing", function(
   w:slash("")
   eq(w.named.MageMoneyMakerFrame, nil)
 end)
+
+local NOT_MAGE = "Auf diesem Charakter bleibt der Scanner aus."
+
+local function pills(w)
+  return { barStatus(w, "Kein Magier"), windowStatus(w, "Kein Magier") }
+end
+
+test("on another class both pills say so in the muted style after login", function()
+  local w = Wow.boot({ class = "WARRIOR" })
+  w:slash("")
+  -- the parentheses drop the assert message that frame() returns as a second value
+  for _, view in ipairs({ (bar(w)), (window(w)) }) do
+    local pill = w:byText("Kein Magier", view)
+    ok(pill, "no pill")
+    eq(w:textsOf(pill), { "Kein Magier" })
+    eq(pill._border, MageMoneyMaker.Widgets.C.border)
+    w:hover(pill)
+    eq(w:tooltip(), { "Scanner", NOT_MAGE })
+  end
+end)
+
+test("on another class a click on the pill keeps the saved setting", function()
+  for _, enabled in ipairs({ true, false }) do
+    local w = Wow.boot({ class = "WARRIOR", db = { settings = { enabled = enabled, destAuto = true } } })
+    w:slash("")
+    for _, pill in ipairs(pills(w)) do
+      w:click(pill)
+      eq(w:db().settings.enabled, enabled)
+      eq(w:textsOf(pill), { "Kein Magier" })
+    end
+  end
+end)
+
+test("on another class the advert buttons are disabled, explain why and post nothing", function()
+  local w = Wow.boot({ class = "WARRIOR" })
+  w:slash("")
+  w:slash("on")
+  for _, b in ipairs({ w:byText("Werbung", bar(w)), w:byText("Werbung posten", window(w)) }) do
+    eq(b.paused, true)
+    eq(b.text._color, MageMoneyMaker.Widgets.C.muted)
+    w:hover(b)
+    eq(w:tooltip(), { "Werbung", NOT_MAGE })
+    w:click(b)
+  end
+  eq(#w.sent, 0); eq(#w.blocked, 0)
+end)
+
+-- the longer label needs a wider window pill and a tighter dot on both
+test("on another class the longer label gets room, a mage keeps the old layout", function()
+  local function layout(opts)
+    local w = Wow.boot(opts)
+    w:slash("")
+    local text = opts.class == "WARRIOR" and "Kein Magier" or "Aktiv"
+    local inBar, inWindow = barStatus(w, text), windowStatus(w, text)
+    return { inBar:GetWidth(), (select(4, inBar.dot:GetPoint())),
+      inWindow:GetWidth(), (select(4, inWindow.dot:GetPoint())) }
+  end
+  eq(layout({ class = "MAGE" }), { 84, 10, 66, 5 })
+  eq(layout({ class = "WARRIOR" }), { 84, 5, 84, 5 })
+end)

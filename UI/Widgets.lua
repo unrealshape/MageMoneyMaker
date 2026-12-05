@@ -17,6 +17,7 @@ local C = {
   red     = { 0.90, 0.38, 0.38, 1 },
 }
 local WARN = { 0.35, 0.13, 0.11, 1 }
+local NOT_MAGE = "Auf diesem Charakter bleibt der Scanner aus."
 
 local Widgets = { C = C, W = W, PAD = PAD, INNER = INNER, WHITE = WHITE, checks = {}, fields = {} }
 ns.Widgets = Widgets
@@ -119,19 +120,24 @@ local function StatusPill(parent)
   b.dot = b:CreateTexture(nil, "OVERLAY")
   b.dot:SetTexture(WHITE)
   b.dot:SetSize(6, 6)
-  b.dot:SetPoint("LEFT", 10, 0)
+  -- "Kein Magier" is longer than the usual labels and needs a tighter dot
+  b.dot:SetPoint("LEFT", ns.Inviter.notMage and 5 or 10, 0)
   b.text = Text(b, 11)
   b.text:SetPoint("LEFT", b.dot, "RIGHT", 7, 0)
   b:SetScript("OnClick", function()
+    -- the setting is account-wide, another character must not flip it
+    if ns.Inviter.notMage then return end
     local s = ns.Settings.db
     s.enabled = not s.enabled
     Changed()
   end)
-  Tooltip(b, "Scanner", "Klick: Einladungen an- oder ausschalten.")
+  Tooltip(b, "Scanner", ns.Inviter.notMage and NOT_MAGE or "Klick: Einladungen an- oder ausschalten.")
   return b
 end
 
 local function StyleStatus(b, on)
+  local notMage = ns.Inviter.notMage
+  on = on and not notMage
   local color = on and C.green or C.muted
   if on then
     Flat(b, { 0.36, 0.80, 0.50, 0.12 }, { 0.36, 0.80, 0.50, 0.6 })
@@ -139,11 +145,12 @@ local function StyleStatus(b, on)
     Flat(b, C.panel, C.border)
   end
   b.dot:SetVertexColor(unpack(color))
-  b.text:SetText(on and "Aktiv" or "Pausiert")
+  b.text:SetText(notMage and "Kein Magier" or on and "Aktiv" or "Pausiert")
   b.text:SetTextColor(unpack(color))
 end
 
 local function StyleAd(b, on)
+  on = on and not ns.Inviter.notMage
   b.paused = not on
   Flat(b, C.panel, on and C.accent or C.border)
   b.text:SetTextColor(unpack(on and C.accent or C.muted))
@@ -163,7 +170,8 @@ local function AdButton(parent, label)
     if not self.paused then self:SetBackdropColor(unpack(C.hover)) end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:AddLine(self.paused and "Werbung" or "Vorschau", 1, 1, 1)
-    local line = self.paused and "Pausiert: ein Klick auf den Status schaltet wieder ein."
+    local line = ns.Inviter.notMage and NOT_MAGE
+      or self.paused and "Pausiert: ein Klick auf den Status schaltet wieder ein."
       or ns.Messages:BuildAd() or "Kein Service aktiv."
     GameTooltip:AddLine(line, 0.7, 0.7, 0.72, true)
     GameTooltip:Show()
