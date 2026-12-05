@@ -11,11 +11,13 @@ ns.Window = Window
 local HEAD_H, TABS_H, FOOT = 22, 20, 14
 local ICON_H, ICON_GAP, ROW_H = 32, 4, 16
 
-local TABS = { { "overview", "Übersicht" }, { "texts", "Texte" }, { "options", "Optionen" } }
+local TABS = {
+  { "overview", "Übersicht" }, { "texts", "Texte" }, { "options", "Optionen" }, { "requests", "Anfragen" },
+}
 local PERIODS = { { "session", "Sitzung" }, { "today", "Heute" }, { "total", "Gesamt" } }
 local SHORT = { SW = "SW", IF = "IF", DARN = "Darn", ORG = "Org", UC = "UC", TB = "TB", WATER = "Wasser" }
 
-local frame, statusPill, groupPanel, postButton, slider, inventoryText
+local frame, statusPill, groupPanel, requestPanel, postButton, slider, inventoryText
 local pages, tabs, periodButtons, icons, rows = {}, {}, {}, {}, {}
 local page, period = "overview", "session"
 
@@ -345,6 +347,12 @@ local function CreateOptions(parent)
   return -y + 18
 end
 
+local function CreateRequests(parent)
+  requestPanel = ns.RequestPanel.Create(parent, INNER)
+  requestPanel:SetPoint("TOPLEFT", 0, 0)
+  return ns.RequestPanel.HEIGHT
+end
+
 local function SyncSlider(percent)
   slider:SetValue(percent)
   slider.value:SetText(percent .. " %")
@@ -358,7 +366,9 @@ function Window.Create()
 
   local top = HEAD_H + TABS_H + PAD
   local tallest = 0
-  local builders = { overview = CreateOverview, texts = CreateTexts, options = CreateOptions }
+  local builders = {
+    overview = CreateOverview, texts = CreateTexts, options = CreateOptions, requests = CreateRequests,
+  }
   for _, t in ipairs(TABS) do
     local p = CreateFrame("Frame", nil, frame)
     p:SetPoint("TOPLEFT", PAD, -top)
@@ -433,9 +443,14 @@ function Window.Refresh()
     b.text:SetTextColor(unpack(selected and C.text or C.muted))
     b.line:SetShown(selected)
     pages[b.key]:SetShown(selected)
+    if b.key == "requests" then
+      local n = ns.Requests:Count()
+      b.text:SetText(n > 0 and "Anfragen " .. n or "Anfragen")
+    end
   end
 
   RefreshOverview()
+  requestPanel:Refresh()
   for _, c in ipairs(Widgets.checks) do StyleCheck(c, c.get()) end
   for _, e in ipairs(Widgets.fields) do
     if not e:HasFocus() then e:SetText(e.get() or "") end
