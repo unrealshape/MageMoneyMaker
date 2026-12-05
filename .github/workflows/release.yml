@@ -11,26 +11,26 @@ on:
         default: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
-  release:
-    # A manual run can be started on any branch; only main may be released.
+  # Tests run code from the repository, so they get no write access.
+  test:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     defaults:
       run:
         shell: bash
     steps:
-      # Full history, so the release notes can list the commits since the last tag.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          fetch-depth: 0
           persist-credentials: false
 
       - name: Install LuaJIT
@@ -40,6 +40,24 @@ jobs:
 
       - name: Run tests
         run: luajit tests/run.lua
+
+  release:
+    needs: test
+    # A manual run can be started on any branch; only main may be released.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Full history, so the release notes can list the commits since the last tag.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Read version
         id: version
