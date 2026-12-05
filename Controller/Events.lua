@@ -16,6 +16,7 @@ function Events:Changed()
 end
 
 ns.Buyers.onChange = function() Events:Changed() end
+ns.Requests.onChange = function() Events:Changed() end
 
 local function RefreshAvailability()
   for _, d in ipairs(Availability:Refresh() or {}) do
@@ -121,4 +122,9 @@ end
 C_Timer.NewTicker(300, function()
   Inviter:Purge()
   ns.Buyers:Purge()
+end)
+
+-- expired requests have to disappear from open views
+C_Timer.NewTicker(5, function()
+  if ns.Requests:Expire() then Events:Changed() end
 end)

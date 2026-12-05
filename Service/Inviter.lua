@@ -53,6 +53,7 @@ local function Invite(sender, short, d, s)
   recent[sender] = GetTime()
   InviteFn(sender)
   Buyers:Remember(sender, d)
+  ns.Requests:Dismiss(sender)
   Messages.Print(short .. " -> " .. Buyers.DestLabel(d) .. " eingeladen")
   if s.whisperPrice then
     if d then Messages:Greet(sender, d) else Messages:AskCity(sender) end
@@ -85,7 +86,10 @@ function Inviter:OnChat(event, msg, sender)
 
   local d = Matcher:Destination(text, Availability.available)
   if not d then
-    if event ~= "CHAT_MSG_WHISPER" then return end
+    if event ~= "CHAT_MSG_WHISPER" then
+      if Matcher:Request(text) and not Matcher:NamesPlace(text) then ns.Requests:Add(sender, msg) end
+      return
+    end
     if not Matcher:Invite(text) or Matcher:NamesPlace(text) then return end
   else
     -- "water and port tb" can still be served with water when the portal cannot
@@ -103,6 +107,24 @@ function Inviter:OnChat(event, msg, sender)
   local ok, why = CanInvite()
   if not ok then Messages.Debug("nicht eingeladen (" .. why .. "):", short) return end
   Invite(sender, short, d, s)
+end
+
+-- runs from the "Einladen" click; no cooldown check, the mage decided
+function Inviter:InviteRequest(sender)
+  local s = ns.Settings.db
+  if not s.enabled then return "paused" end
+  local short = Ambiguate(sender, "none")
+  if UnitInParty(short) or UnitInRaid(short) then
+    ns.Requests:Dismiss(sender)
+    return "member"
+  end
+  local ok, why = CanInvite()
+  if not ok then
+    Messages.Print(short .. " nicht eingeladen (" .. why .. ")")
+    return why
+  end
+  Invite(sender, short, nil, s)
+  return "invited"
 end
 
 function Inviter:OnRoster()

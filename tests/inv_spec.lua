@@ -179,3 +179,118 @@ test("a learned destination refreshes the views", function()
   whisper(w, "hello")
   eq(n, 1)
 end)
+
+test("unclear public requests are listed, not invited", function()
+  local w = Wow.boot()
+  channel(w, "LF mage pls", "Ann")
+  eq(#w.invites, 0)
+  local list = R():List()
+  eq(#list, 1)
+  eq({ list[1].name, list[1].sender, list[1].text }, { "Ann", "Ann", "LF mage pls" })
+end)
+
+test("requests naming a place, junk or no buy word are not listed", function()
+  local w = Wow.boot()
+  channel(w, "wtb port sw", "A"); channel(w, "wts port", "B")
+  channel(w, "lfm tank port", "C"); channel(w, "port", "D")
+  eq(R():Count(), 0)
+end)
+
+test("say and yell are collected, whispers are not", function()
+  local w = Wow.boot()
+  w:chat("CHAT_MSG_SAY", "need a port", "Ann")
+  w:chat("CHAT_MSG_YELL", "wtb portal", "Bob")
+  whisper(w, "need a port", "Cid")
+  eq(R():Count(), 2)
+  eq(#w.invites, 0)
+end)
+
+test("newest first, one per player, five at most", function()
+  local w = Wow.boot()
+  for i = 1, 6 do channel(w, "lf mage", "P" .. i); w:advance(1) end
+  local function names()
+    local t = {}
+    for i, e in ipairs(R():List()) do t[i] = e.name end
+    return t
+  end
+  eq(names(), { "P6", "P5", "P4", "P3", "P2" })
+  channel(w, "wtb port", "P4")
+  eq(names(), { "P4", "P6", "P5", "P3", "P2" })
+end)
+
+test("requests expire after two minutes and refresh the views", function()
+  local w = Wow.boot()
+  channel(w, "lf mage", "Ann")
+  local n = 0
+  MageMoneyMaker.Events.onChange = function() n = n + 1 end
+  w:advance(119)
+  eq(R():Count(), 1)
+  w:advance(6)
+  eq(R():Count(), 0)
+  ok(n >= 1, "no refresh after expiry")
+end)
+
+test("group members are not listed", function()
+  local w = Wow.boot({ members = { "Ann" } })
+  channel(w, "lf mage", "Ann")
+  eq(R():Count(), 0)
+end)
+
+test("a new request refreshes the views", function()
+  local w = Wow.boot()
+  local n = 0
+  MageMoneyMaker.Events.onChange = function() n = n + 1 end
+  channel(w, "lf mage", "Ann")
+  eq(n, 1)
+end)
+
+test("inviting a request asks for the city", function()
+  local w = Wow.boot()
+  channel(w, "lf mage", "Ann")
+  eq(MageMoneyMaker.Inviter:InviteRequest("Ann"), "invited")
+  eq(w.invites, { "Ann" })
+  eq(w.sent[1], { ASK, "WHISPER", nil, "Ann" })
+  eq(R():Count(), 0)
+  eq(B():Label("Ann"), "?")
+  has(lineWith(w, "eingeladen"), "Ann -> ? eingeladen")
+end)
+
+test("a refused request invite keeps the entry and says why", function()
+  local w = Wow.boot({ members = others(4) })
+  channel(w, "lf mage", "Ann")
+  eq(MageMoneyMaker.Inviter:InviteRequest("Ann"), "Gruppe voll")
+  eq(#w.invites, 0)
+  eq(R():Count(), 1)
+  has(lineWith(w, "nicht eingeladen"), "Ann nicht eingeladen (Gruppe voll)")
+end)
+
+test("a request of someone who joined meanwhile is dropped", function()
+  local w = Wow.boot()
+  channel(w, "lf mage", "Ann")
+  w:join("Ann")
+  eq(MageMoneyMaker.Inviter:InviteRequest("Ann"), "member")
+  eq(#w.invites, 0)
+  eq(R():Count(), 0)
+end)
+
+test("an auto invite removes the player's request", function()
+  local w = Wow.boot()
+  channel(w, "lf mage", "Ann")
+  channel(w, "wtb port org", "Ann")
+  eq(w.invites, { "Ann" })
+  eq(R():Count(), 0)
+end)
+
+test("dismissing a request", function()
+  local w = Wow.boot()
+  channel(w, "lf mage", "Ann")
+  R():Dismiss("Ann")
+  eq(R():Count(), 0)
+end)
+
+test("collecting a request creates no timers", function()
+  local w = Wow.boot()
+  local before = w.timers
+  channel(w, "lf mage", "Ann")
+  eq(w.timers, before)
+end)

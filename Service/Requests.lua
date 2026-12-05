@@ -1,0 +1,61 @@
+local _, ns = ...
+
+local Requests = {}
+ns.Requests = Requests
+
+local GetTime = GetTime
+
+Requests.MAX = 5
+Requests.TTL = 120
+
+-- session only, newest first
+local list = {}
+
+local function Remove(sender)
+  for i = 1, #list do
+    if list[i].sender == sender then
+      table.remove(list, i)
+      return true
+    end
+  end
+  return false
+end
+
+local function Changed()
+  if Requests.onChange then Requests.onChange() end
+end
+
+function Requests:Add(sender, msg)
+  local short = Ambiguate(sender, "none")
+  if UnitInParty(short) or UnitInRaid(short) then return end
+  Remove(sender)
+  table.insert(list, 1, { sender = sender, name = short, text = msg, at = GetTime() })
+  list[self.MAX + 1] = nil
+  Changed()
+end
+
+-- never calls onChange: views read the list while refreshing
+function Requests:Expire()
+  local enabled, now = ns.Settings.db.enabled, GetTime()
+  local removed = false
+  for i = #list, 1, -1 do
+    if not enabled or now - list[i].at >= self.TTL then
+      table.remove(list, i)
+      removed = true
+    end
+  end
+  return removed
+end
+
+function Requests:List()
+  self:Expire()
+  return list
+end
+
+function Requests:Count()
+  return #self:List()
+end
+
+function Requests:Dismiss(sender)
+  if Remove(sender) then Changed() end
+end
