@@ -30,15 +30,18 @@ function Merchant:OnBuy(index, qty)
   local runes = ns.Destinations.runes
   if id ~= runes.portal and id ~= runes.teleport then return end
   local price, stack = MerchantPrice(index)
-  qty = qty or 1
-  local cost
-  if price and price > 0 then
-    stack = (stack and stack > 0) and stack or 1
-    cost = math.floor(price / stack * qty + 0.5)
-  else
-    cost = math.huge
-  end
+  stack = (stack and stack > 0) and stack or 1
+  -- without a quantity the client buys one batch; the listed price is per batch
+  qty = qty or stack
+  local cost = (price and price > 0) and math.floor(price / stack * qty + 0.5) or math.huge
   pending[#pending + 1] = { cost = cost, qty = qty, at = GetTime() }
+  ns.Messages.Debug("Runenkauf erwartet:", qty, "für", cost ~= math.huge and cost or "?")
+end
+
+local function Book(buy, paid)
+  ns.Messages.Debug("Runenkauf gebucht:", buy.qty, "für", paid)
+  ns.Stats:Add("spent", paid)
+  ns.Stats:Add("runesBought", buy.qty)
 end
 
 function Merchant:OnMoney()
@@ -46,23 +49,30 @@ function Merchant:OnMoney()
   local delta = lastMoney - m
   lastMoney = m
   local now = GetTime()
-  while pending[1] and now - pending[1].at >= 10 do table.remove(pending, 1) end
-  -- an exact payment identifies its purchase, so older unpaid ones have failed
-  if delta > 0 then
-    for i = 1, #pending do
-      if pending[i].cost == delta then
-        for _ = 1, i - 1 do table.remove(pending, 1) end
-        break
-      end
+  while pending[1] and now - pending[1].at >= 10 do
+    ns.Messages.Debug("Runenkauf verfallen:", pending[1].qty)
+    table.remove(pending, 1)
+  end
+  if delta <= 0 or not pending[1] then return end
+  -- only a payment equal to a purchase's price books it; anything else belongs to something else
+  for i = 1, #pending do
+    if pending[i].cost == delta then
+      -- an exact payment identifies its purchase, so older unpaid ones have failed
+      for _ = 1, i - 1 do table.remove(pending, 1) end
+      Book(table.remove(pending, 1), delta)
+      return
     end
   end
-  -- a purchase counts only once money has left; failed ones expire unpaid
-  while delta > 0 and pending[1] do
-    local buy = table.remove(pending, 1)
-    local paid = delta
-    if buy.cost ~= math.huge and delta >= buy.cost then paid = buy.cost end
-    delta = delta - paid
-    ns.Stats:Add("spent", paid)
-    ns.Stats:Add("runesBought", buy.qty)
+  -- two purchases may be reported as one money change
+  local sum = 0
+  for i = 1, #pending do sum = sum + pending[i].cost end
+  if sum == delta then
+    while pending[1] do
+      local buy = table.remove(pending, 1)
+      Book(buy, buy.cost)
+    end
+    return
   end
+  -- an unknown price is matched by elimination, which is only safe when it is the only candidate
+  if #pending == 1 and pending[1].cost == math.huge then Book(table.remove(pending, 1), delta) end
 end

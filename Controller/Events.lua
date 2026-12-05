@@ -63,9 +63,11 @@ end
 
 function handlers.TRADE_SHOW() Trade:Open() end
 function handlers.TRADE_MONEY_CHANGED() Trade:UpdateMoney() end
-function handlers.TRADE_ACCEPT_UPDATE() Trade:UpdateMoney() end
+function handlers.TRADE_ACCEPT_UPDATE(player, target) Trade:Accept(player, target) end
+function handlers.TRADE_CLOSED() Trade:Closed() end
 
-function handlers.UI_INFO_MESSAGE(_, msg)
+-- the client may report the end of a trade as info message, as system chat line, or both
+local function OnTradeText(msg)
   if IsSecret(msg) then return end
   if msg == ERR_TRADE_COMPLETE then
     Trade:Complete()
@@ -73,6 +75,9 @@ function handlers.UI_INFO_MESSAGE(_, msg)
     Trade:Cancel()
   end
 end
+
+function handlers.UI_INFO_MESSAGE(_, msg) OnTradeText(msg) end
+function handlers.CHAT_MSG_SYSTEM(msg) OnTradeText(msg) end
 
 function handlers.PLAYER_MONEY() Merchant:OnMoney() end
 

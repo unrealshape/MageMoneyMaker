@@ -38,11 +38,11 @@ test("an unknown price books the money that left", function()
   eq(spent(w), 3000)
 end)
 
-test("spending is capped at the expected cost", function()
+test("a payment above the expected cost books nothing", function()
   local w = boot()
   BuyMerchantItem(2, 1)
   w:spend(8000)
-  eq(spent(w), 1000)
+  eq(spent(w), 0)
 end)
 
 test("legacy client books bought runes", function()
@@ -113,4 +113,108 @@ test("a payment matching a later purchase drops the failed ones before it", func
   w:spend(500)
   eq(runes(w), 5)
   eq(spent(w), 10000)
+end)
+
+local function click(w, index, qty)
+  local fail = w.state.merchant.fail
+  w.state.merchant.fail = true
+  BuyMerchantItem(index, qty)
+  w.state.merchant.fail = fail
+end
+
+test("a failed purchase does not book a smaller payment that follows", function()
+  local w = boot()
+  w.state.merchant.fail = true
+  w:buy(1, 5)
+  w:advance(3)
+  w:spend(500)
+  eq(spent(w), 0)
+  eq(runes(w), 0)
+end)
+
+test("a cheaper purchase answered first does not use up the rune purchase", function()
+  local w = boot()
+  click(w, 3, 5)
+  click(w, 1, 5)
+  w:spend(25)
+  w:spend(10000)
+  eq(spent(w), 10000)
+  eq(runes(w), 5)
+end)
+
+test("a smaller payment leaves the purchase pending for the exact one", function()
+  local w = boot()
+  click(w, 1, 5)
+  w:spend(700)
+  eq(spent(w), 0)
+  w:spend(10000)
+  eq(spent(w), 10000)
+  eq(runes(w), 5)
+end)
+
+test("a repeated purchase after a failed one leaves nothing for a later payment", function()
+  local w = boot()
+  w.state.merchant.fail = true
+  w:buy(1, 5)
+  w.state.merchant.fail = false
+  w:advance(4)
+  w:buy(1, 5)
+  w:advance(3)
+  w:spend(700)
+  eq(spent(w), 10000)
+  eq(runes(w), 5)
+end)
+
+test("an exact payment for a later purchase skips a failed dearer one", function()
+  local w = boot()
+  click(w, 1, 20)
+  click(w, 2, 3)
+  w:spend(3000)
+  eq(spent(w), 3000)
+  eq(runes(w), 3)
+end)
+
+test("an expired purchase is not booked by a late exact payment", function()
+  local w = boot()
+  click(w, 1, 5)
+  w:advance(11)
+  w:spend(10000)
+  eq(spent(w), 0)
+  eq(runes(w), 0)
+end)
+
+local function bootBatches(price, stack)
+  local w = Wow.boot({ login = false })
+  w.state.merchant.items = { [1] = { id = 17032, price = price, stack = stack } }
+  w:fire("PLAYER_LOGIN")
+  return w
+end
+
+test("a purchase without a quantity counts one batch", function()
+  local w = bootBatches(10000, 5)
+  w:buy(1)
+  eq(spent(w), 10000)
+  eq(runes(w), 5)
+end)
+
+test("a purchase without a quantity counts one rune of a single item", function()
+  local w = bootBatches(2000, 1)
+  w:buy(1)
+  eq(spent(w), 2000)
+  eq(runes(w), 1)
+end)
+
+test("a purchase with a quantity from a batch item counts single runes", function()
+  local w = bootBatches(10000, 5)
+  w:buy(1, 15)
+  eq(spent(w), 30000)
+  eq(runes(w), 15)
+end)
+
+test("a rune purchase is traced in debug output", function()
+  local w = boot()
+  w:db().settings.debug = true
+  local before = #w.printed
+  w:buy(1, 1)
+  assert(#w.printed - before >= 2, "queued and booked lines expected")
 end)

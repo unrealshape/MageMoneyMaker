@@ -10,7 +10,7 @@ local STUBS = {
   "GetTime", "GetMoney", "UnitName", "UnitFactionGroup", "IsInGroup", "IsInRaid",
   "GetNumGroupMembers", "UnitIsGroupLeader", "UnitIsGroupAssistant", "UnitInParty",
   "UnitInRaid", "Ambiguate", "GetChannelName", "issecretvalue", "hooksecurefunc",
-  "BuyMerchantItem", "GetMerchantItemID", "GetTargetTradeMoney", "PlaySound", "SOUNDKIT",
+  "BuyMerchantItem", "GetMerchantItemID", "GetTargetTradeMoney", "GetPlayerTradeMoney", "PlaySound", "SOUNDKIT",
   "ERR_TRADE_COMPLETE", "ERR_TRADE_CANCELLED", "UNKNOWNOBJECT", "SlashCmdList", "SLASH_MAGEMONEYMAKER1",
   "SLASH_MAGEMONEYMAKER2", "MageMoneyMakerDB", "MageMoneyMaker", "C_Timer",
   "C_PartyInfo", "C_ChatInfo", "C_SpellBook", "C_Item", "C_MerchantFrame", "C_AddOns",
@@ -516,7 +516,7 @@ local function install(w, opts)
   BuyMerchantItem = function(index, qty)
     local item = state.merchant.items[index]
     if item and not state.merchant.fail then
-      state.money = state.money - math.floor(item.price / item.stack * (qty or 1) + 0.5)
+      state.money = state.money - math.floor(item.price / item.stack * (qty or item.stack) + 0.5)
     end
   end
   GetMerchantItemID = function(index)
@@ -524,6 +524,7 @@ local function install(w, opts)
     return item and item.id
   end
   GetTargetTradeMoney = function() return state.trade.money end
+  GetPlayerTradeMoney = function() return state.trade.given or 0 end
   PlaySound = function(id) w.sounds[#w.sounds + 1] = id end
   SOUNDKIT = { READY_CHECK = 8960 }
   ERR_TRADE_COMPLETE = "Trade complete."
