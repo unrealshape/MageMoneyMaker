@@ -574,6 +574,18 @@ C_Timer.NewTicker(300, function()
   end
 end)
 
+-- stored in the same form as chat text, otherwise the word could never match
+local function AddWord(list, input, label)
+  local word = normalize(input):match("^%s*(.-)%s*$")
+  if word == "" then Print("kein gültiges Wort") return end
+  for _, other in ipairs(list) do
+    if other == word then Print("bereits vorhanden: " .. word) return end
+  end
+  table.insert(list, word)
+  FP:BuildLists()
+  Print(label .. " hinzugefügt: " .. word)
+end
+
 SLASH_MAGEMONEYMAKER1 = "/mmm"
 SLASH_MAGEMONEYMAKER2 = "/magemoneymaker"
 SlashCmdList.MAGEMONEYMAKER = function(input)
@@ -591,11 +603,9 @@ SlashCmdList.MAGEMONEYMAKER = function(input)
     s.debug = not s.debug
     Print("Debug " .. (s.debug and "an" or "aus"))
   elseif cmd == "junk" and rest ~= "" then
-    table.insert(s.extraJunk, lower(rest)); FP:BuildLists()
-    Print("Junk-Wort hinzugefügt: " .. rest)
+    AddWord(s.extraJunk, rest, "Junk-Wort")
   elseif cmd == "kauf" and rest ~= "" then
-    table.insert(s.extraIntent, lower(rest)); FP:BuildLists()
-    Print("Kaufwort hinzugefügt: " .. rest)
+    AddWord(s.extraIntent, rest, "Kaufwort")
   elseif cmd == "cd" then
     if rest:match("^%d+$") then
       s.cooldown = tonumber(rest)
