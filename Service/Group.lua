@@ -7,6 +7,10 @@ local GetTime = GetTime
 local KickFn = (C_PartyInfo and C_PartyInfo.UninviteUnit) or UninviteUnit
 local LeaveFn = (C_PartyInfo and C_PartyInfo.LeaveParty) or LeaveParty
 
+-- the lookups above in the order they try them; the self check reports which one was found
+Group.KICK_FUNCTIONS = { "C_PartyInfo.UninviteUnit", "UninviteUnit" }
+Group.LEAVE_FUNCTIONS = { "C_PartyInfo.LeaveParty", "LeaveParty" }
+
 Group.CONFIRM_SECONDS = 3
 
 local armedAt, leaveArmedAt

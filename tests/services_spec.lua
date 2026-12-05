@@ -125,3 +125,35 @@ test("a failing login start does not leave later spell changes ignored", functio
   w:fire("SPELLS_CHANGED")
   eq(MageMoneyMaker.Availability.known.ORG, true)
 end)
+
+test("asking for a spell leaves the scan state alone", function()
+  local w = Wow.boot()
+  local A = MageMoneyMaker.Availability
+  eq(A:KnowsSpell(11420), false)
+  w.state.known[11420] = true
+  eq(A:KnowsSpell(11420), true)
+  eq(A.known.TB, false)
+  ok(not printedContains(w, "Neu gelernt"), "asking announced a spell")
+end)
+
+-- defines one function under its dotted name, e.g. "C_SpellBook.IsSpellKnown"
+local function define(name, fn)
+  local library, field = name:match("^(.-)%.(.+)$")
+  if library then
+    _G[library] = _G[library] or {}
+    _G[library][field] = fn
+  else
+    _G[name] = fn
+  end
+end
+
+test("every listed spell function alone decides the spell state", function()
+  local names = MageMoneyMaker.Availability.SPELL_FUNCTIONS
+  eq(#names, 3)
+  for _, name in ipairs(names) do
+    local w = Wow.boot({ known = {}, without = { "C_SpellBook.IsSpellKnown" } })
+    define(name, function(id) return id == 11420 end)
+    local A = MageMoneyMaker.Availability
+    eq({ A:KnowsSpell(11420), A:KnowsSpell(10059) }, { true, false }, name)
+  end
+end)

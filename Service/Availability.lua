@@ -5,6 +5,9 @@ ns.Availability = Availability
 
 local portalSpells = {}
 
+-- the functions SpellKnown consults in its order; the self check reports which of them exist
+Availability.SPELL_FUNCTIONS = { "IsPlayerSpell", "C_SpellBook.IsSpellKnown", "IsSpellKnown" }
+
 local function SpellKnown(id)
   if IsPlayerSpell then
     local ok, r = pcall(IsPlayerSpell, id)
@@ -19,6 +22,11 @@ local function SpellKnown(id)
     if ok then return r end
   end
   return false
+end
+
+-- asks the client without touching the scan state, so a caller cannot trigger an announcement
+function Availability:KnowsSpell(id)
+  return SpellKnown(id) and true or false
 end
 
 function Availability:Refresh()
