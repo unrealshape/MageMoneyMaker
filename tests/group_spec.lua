@@ -67,3 +67,49 @@ test("roster and leader changes refresh the views", function()
   w:fire("PARTY_LEADER_CHANGED")
   eq(n, 2)
 end)
+
+test("an emptied group disarms kick all", function()
+  local w = Wow.boot({ members = { "Bob" } })
+  w.state.hardware = true
+  eq(G():RequestKickAll(), "armed")
+  w:leave("Bob")
+  w:join("Cid")
+  eq(G():IsArmed(), false)
+  eq(G():RequestKickAll(), "armed")
+  eq(#w.kicks, 0)
+end)
+
+test("losing the lead disarms kick all", function()
+  local w = Wow.boot({ members = { "Bob" } })
+  w.state.hardware = true
+  eq(G():RequestKickAll(), "armed")
+  w.state.group.leader = false
+  w:fire("PARTY_LEADER_CHANGED")
+  w.state.group.leader = true
+  w:fire("PARTY_LEADER_CHANGED")
+  eq(G():RequestKickAll(), "armed")
+  eq(#w.kicks, 0)
+end)
+
+test("a refused request disarms kick all", function()
+  local w = Wow.boot({ members = { "Bob" } })
+  w.state.hardware = true
+  eq(G():RequestKickAll(), "armed")
+  w.state.group.leader = false
+  eq(G():RequestKickAll(), "denied")
+  w.state.group.leader = true
+  eq(G():RequestKickAll(), "armed")
+  w.state.group.members = {}
+  eq(G():IsArmed(), false)
+  w.state.group.members = { "Cid" }
+  eq(G():RequestKickAll(), "armed")
+  eq(#w.kicks, 0)
+end)
+
+test("leaving the group disarms kick all", function()
+  local w = Wow.boot({ members = { "Bob" } })
+  w.state.hardware = true
+  eq(G():RequestKickAll(), "armed")
+  eq(G():Leave(), true)
+  eq(G():IsArmed(), false)
+end)

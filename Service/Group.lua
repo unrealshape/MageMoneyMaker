@@ -74,14 +74,19 @@ function Group:KickAll()
   return count
 end
 
+-- a confirmation must not survive into a state where it could not have been given
 function Group:IsArmed()
-  return armedAt ~= nil and GetTime() - armedAt <= self.CONFIRM_SECONDS
+  if armedAt and (GetTime() - armedAt > self.CONFIRM_SECONDS or not self:CanKick()) then
+    armedAt = nil
+  end
+  return armedAt ~= nil
 end
 
 function Group:RequestKickAll()
+  local armed = self:IsArmed()
   if self:Count() == 0 then return "empty" end
   if not self:CanKick() then return "denied" end
-  if self:IsArmed() then
+  if armed then
     armedAt = nil
     self:KickAll()
     return "kicked"

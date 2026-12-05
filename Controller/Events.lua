@@ -68,10 +68,16 @@ end
 
 function handlers.GROUP_ROSTER_UPDATE()
   Inviter:OnRoster()
+  -- drops a pending kick-all confirmation if the group is gone
+  ns.Group:IsArmed()
   Events:Changed()
 end
 
-function handlers.PARTY_LEADER_CHANGED() Events:Changed() end
+function handlers.PARTY_LEADER_CHANGED()
+  -- drops a pending kick-all confirmation if the lead is gone
+  ns.Group:IsArmed()
+  Events:Changed()
+end
 
 local frame = CreateFrame("Frame")
 

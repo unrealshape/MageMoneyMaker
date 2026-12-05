@@ -50,7 +50,7 @@ local ALLOWED = {
   EditBox = set(REGION, FRAME, "SetAutoFocus SetMaxLetters SetFont SetTextColor SetTextInsets "
     .. "ClearFocus HasFocus SetText GetText"),
   Texture = set(REGION, "SetTexture SetVertexColor SetTexCoord SetDesaturated SetAlpha"),
-  FontString = set(REGION, "SetFont SetTextColor SetJustifyH SetText GetText SetSpacing GetStringWidth"),
+  FontString = set(REGION, "SetFont SetTextColor SetJustifyH SetText GetText SetSpacing GetStringWidth SetWordWrap"),
   GameTooltip = set(REGION, "SetOwner AddLine"),
 }
 
@@ -62,7 +62,7 @@ for _, name in ipairs({
   "StartMoving", "StopMovingOrSizing", "RegisterForClicks", "SetBackdrop", "SetBackdropColor",
   "SetBackdropBorderColor", "SetAutoFocus", "SetMaxLetters", "SetFont", "SetTextColor",
   "SetTextInsets", "SetJustifyH", "SetSpacing", "SetTexture", "SetVertexColor", "SetTexCoord",
-  "SetDesaturated", "SetAlpha",
+  "SetDesaturated", "SetAlpha", "SetWordWrap",
 }) do
   methods[name] = nothing
 end
