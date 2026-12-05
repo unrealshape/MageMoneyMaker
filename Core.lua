@@ -204,6 +204,12 @@ local function matchDest(text)
   return weakHit
 end
 
+local function activeService(text)
+  for _, d in ipairs(FP.DEST) do
+    if d.service and hasAny(text, d.pStrong) and FP:IsDestActive(d) then return d end
+  end
+end
+
 local recent = {}
 local playerName
 
@@ -260,6 +266,8 @@ local function OnChat(event, msg, sender)
 
   local d = matchDest(text)
   if not d then return end
+  -- "water and port tb" can still be served with water when the portal cannot
+  if not FP:IsDestActive(d) then d = activeService(text) or d end
   if not FP:IsDestActive(d) then Debug("Ziel " .. d.name .. " aus" .. (d.known and "" or " (nicht erlernt)") .. ":", msg) return end
   if UnitInParty(short) or UnitInRaid(short) then return end
 
