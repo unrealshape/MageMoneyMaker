@@ -1,4 +1,4 @@
-local TAIL = " | Just whisper me, instant invite!"
+local TAIL = " // Just whisper me, instant invite!"
 
 local function preview(w)
   w:slash("werbung")
@@ -17,26 +17,26 @@ end
 
 test("default advert", function()
   local w = Wow.boot()
-  eq(preview(w), "WTS Portals to Orgrimmar, Undercity - 1g | Water - 20s per stack" .. TAIL)
+  eq(preview(w), "WTS Portals to Orgrimmar, Undercity - 1g // Water - 20s per stack" .. TAIL)
 end)
 
 test("german advert", function()
   local w = Wow.boot()
   w:db().settings.german = true
   eq(preview(w),
-    "VK Portale nach Orgrimmar, Unterstadt - 1g | Wasser - 20s pro Stack | Einfach anschreiben, Einladung kommt sofort!")
+    "VK Portale nach Orgrimmar, Unterstadt - 1g // Wasser - 20s pro Stack // Einfach anschreiben, Einladung kommt sofort!")
 end)
 
 test("a plain number is read as gold", function()
-  has(adWithPortalPrice("2"), "- 2g |")
-  has(adWithPortalPrice("1,5"), "- 1.5g |")
-  has(adWithPortalPrice(" 3 "), "- 3g |")
-  has(adWithPortalPrice("1g 50s"), "- 1g 50s |")
+  has(adWithPortalPrice("2"), "- 2g //")
+  has(adWithPortalPrice("1,5"), "- 1.5g //")
+  has(adWithPortalPrice(" 3 "), "- 3g //")
+  has(adWithPortalPrice("1g 50s"), "- 1g 50s //")
 end)
 
 test("an empty portal price is left out and greets with tips", function()
   local ad, w = adWithPortalPrice("")
-  eq(ad, "WTS Portals to Orgrimmar, Undercity | Water - 20s per stack" .. TAIL)
+  eq(ad, "WTS Portals to Orgrimmar, Undercity // Water - 20s per stack" .. TAIL)
   whisper(w, "org")
   has(w.sent[1][1], "Portal to Orgrimmar: tips")
 end)
@@ -72,9 +72,9 @@ test("an empty greeting sends nothing but still invites", function()
 end)
 
 test("a trailing decimal separator is dropped", function()
-  has(adWithPortalPrice("5."), "- 5g |")
-  has(adWithPortalPrice("5,"), "- 5g |")
-  has(adWithPortalPrice("1,50"), "- 1.50g |")
+  has(adWithPortalPrice("5."), "- 5g //")
+  has(adWithPortalPrice("5,"), "- 5g //")
+  has(adWithPortalPrice("1,50"), "- 1.50g //")
 end)
 
 test("a long greeting is clipped to 255 bytes", function()
@@ -119,4 +119,14 @@ test("a failed whisper is reported in debug mode", function()
   whisper(w, "org")
   eq(#w.invites, 1)
   has(w.printed[#w.printed], "Flüstern fehlgeschlagen")
+end)
+
+test("the advert contains no pipe the chat api would reject", function()
+  for _, german in ipairs({ false, true }) do
+    local w = Wow.boot()
+    w:db().settings.german = german
+    local ad = preview(w)
+    has(ad, " // ")
+    ok(not ad:find("|", 1, true), "pipe in advert: " .. ad)
+  end
 end)

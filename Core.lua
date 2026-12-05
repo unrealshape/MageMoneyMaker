@@ -331,8 +331,8 @@ function FP:BuildAd()
     parts[#parts + 1] = (de and "Wasser" or "Water") .. (wp and (" - " .. wp .. (de and " pro Stack" or " per stack")) or "")
   end
   if #parts == 0 then return nil end
-  return (de and "VK " or "WTS ") .. table.concat(parts, " | ")
-    .. (de and " | Einfach anschreiben, Einladung kommt sofort!" or " | Just whisper me, instant invite!")
+  return (de and "VK " or "WTS ") .. table.concat(parts, " // ")
+    .. (de and " // Einfach anschreiben, Einladung kommt sofort!" or " // Just whisper me, instant invite!")
 end
 
 local function FindChannel()

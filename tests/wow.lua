@@ -439,6 +439,8 @@ local function install(w, opts)
   local function send(text, kind, language, target)
     assert(type(text) == "string", "chat message is not a string")
     assert(#text <= 255, "chat message is longer than 255 bytes")
+    local unescaped = text:gsub("||", ""):gsub("|[crHh]", "")
+    assert(not unescaped:find("|", 1, true), "invalid escape code in chat message")
     if kind == "WHISPER" then
       assert(target, "whisper without target")
       if state.whisperError then error(state.whisperError) end
