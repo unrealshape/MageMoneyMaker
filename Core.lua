@@ -424,8 +424,9 @@ function FP:RefreshAvailability()
       portalSpells[d.portal] = d
     end
     if wasKnown == false and d.known and d.available then
-      Print("Neu gelernt: " .. d.name .. " – Einladungen dafür sind jetzt aktiv.")
-      if MageMoneyMakerDB.settings.dest[d.key] == false then MageMoneyMakerDB.settings.dest[d.key] = nil end
+      local off = MageMoneyMakerDB.settings.dest[d.key] == false
+      Print("Neu gelernt: " .. d.name
+        .. (off and " – bleibt aus (von Hand ausgeschaltet)." or " – Einladungen dafür sind jetzt aktiv."))
     end
   end
 end
