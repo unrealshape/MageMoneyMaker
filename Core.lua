@@ -97,12 +97,59 @@ local function NewBucket() return { income = 0, spent = 0, trades = 0, portals =
 
 FP.session = NewBucket()
 
+local function TableOr(v) return type(v) == "table" and v or {} end
+
+local function FixCounters(bucket)
+  for k in pairs(NewBucket()) do
+    if type(bucket[k]) ~= "number" then bucket[k] = 0 end
+  end
+end
+
+-- saved variables may come from an older version or a manual edit
+local function Sanitize(s)
+  for k, default in pairs(DEFAULTS) do
+    if s[k] ~= nil and type(s[k]) ~= type(default) then s[k] = nil end
+  end
+  -- NaN fails this comparison too
+  if s.cooldown and not (s.cooldown >= 0) then s.cooldown = nil end
+  for _, key in ipairs({ "dest", "channels" }) do
+    for k, v in pairs(s[key] or {}) do
+      if type(v) ~= "boolean" then s[key][k] = nil end
+    end
+  end
+  for _, key in ipairs({ "extraJunk", "extraIntent" }) do
+    local words = {}
+    for _, v in pairs(s[key] or {}) do
+      if type(v) == "string" then words[#words + 1] = v end
+    end
+    s[key] = words
+  end
+  local p = s.pos
+  if not (type(p) == "table" and type(p[1]) == "string" and type(p[2]) == "string"
+    and type(p[3]) == "number" and type(p[4]) == "number") then
+    s.pos = nil
+  end
+end
+
+local function LoadSaved()
+  MageMoneyMakerDB = TableOr(MageMoneyMakerDB)
+  local db = MageMoneyMakerDB
+  db.settings, db.stats = TableOr(db.settings), TableOr(db.stats)
+  Sanitize(db.settings)
+  local stats = db.stats
+  stats.total, stats.days = TableOr(stats.total), TableOr(stats.days)
+  FixCounters(stats.total)
+  for _, day in pairs(stats.days) do
+    if type(day) == "table" then FixCounters(day) end
+  end
+end
+
 function FP:Bucket(which)
   local st = MageMoneyMakerDB.stats
   if which == "session" then return self.session end
   if which == "total" then return st.total end
   local d = Today()
-  st.days[d] = st.days[d] or NewBucket()
+  if type(st.days[d]) ~= "table" then st.days[d] = NewBucket() end
   return st.days[d]
 end
 
@@ -449,16 +496,13 @@ f:SetScript("OnEvent", function(_, event, ...)
 
   if event == "ADDON_LOADED" then
     if ... ~= ADDON then return end
-    MageMoneyMakerDB = MageMoneyMakerDB or {}
-    MageMoneyMakerDB.settings = MageMoneyMakerDB.settings or {}
+    LoadSaved()
     CopyDefaults(DEFAULTS, MageMoneyMakerDB.settings)
     if not MageMoneyMakerDB.settings.destAuto then
       -- migration from 1.0.0: drop the old "everything on" values
       wipe(MageMoneyMakerDB.settings.dest)
       MageMoneyMakerDB.settings.destAuto = true
     end
-    MageMoneyMakerDB.stats = MageMoneyMakerDB.stats or { total = NewBucket(), days = {} }
-    CopyDefaults(NewBucket(), MageMoneyMakerDB.stats.total)
     FP:BuildLists()
 
   elseif event == "PLAYER_LOGIN" then

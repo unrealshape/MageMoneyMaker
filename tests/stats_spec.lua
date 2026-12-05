@@ -69,3 +69,64 @@ test("reset clears only the session", function()
   eq(w:db().stats.days["2026-12-05"].income, 10000)
   eq(w:db().stats.total.income, 10000)
 end)
+
+local function invitesOrg(w)
+  w:chat("CHAT_MSG_WHISPER", "org", "Buyer")
+  eq(#w.invites, 1)
+end
+
+test("mistyped saved fields fall back to the defaults", function()
+  local w = Wow.boot({ db = {
+    settings = {
+      destAuto = true, cooldown = "x", enabled = "ja", dest = { ORG = "yes", UC = false },
+      channels = { SAY = 0 }, extraJunk = { {}, "foo" }, pos = "bad", greetText = 5,
+    },
+    stats = { total = "x", days = 7 },
+  } })
+  local settings, stats = w:db().settings, w:db().stats
+  eq(settings.cooldown, 60)
+  eq(settings.enabled, true)
+  eq(settings.dest, { UC = false })
+  eq(settings.channels.SAY, true)
+  eq(settings.extraJunk, { "foo" })
+  eq(settings.pos, nil)
+  eq(settings.greetText, "Hi {name}! {angebot}. Please open trade once you're in the group.")
+  eq(stats.total.income, 0)
+  eq(type(stats.days), "table")
+  invitesOrg(w)
+end)
+
+test("a saved root that is not a table is replaced", function()
+  local w = Wow.boot({ db = "kaputt" })
+  eq(w:db().settings.cooldown, 60)
+  eq(w:db().stats.total.income, 0)
+  invitesOrg(w)
+end)
+
+test("a broken entry for today does not stop the booking", function()
+  local w = Wow.boot({ db = { stats = { days = { ["2026-12-05"] = "x" } } } })
+  trade(w, 10000)
+  eq(w:db().stats.days["2026-12-05"].income, 10000)
+  invitesOrg(w)
+end)
+
+test("mistyped counters are reset to zero", function()
+  local w = Wow.boot({ db = { stats = {
+    total = { income = "x" }, days = { ["2026-12-05"] = { income = {}, trades = "y" } },
+  } } })
+  trade(w, 10000)
+  eq(w:db().stats.total.income, 10000)
+  eq(w:db().stats.days["2026-12-05"].income, 10000)
+  eq(w:db().stats.days["2026-12-05"].trades, 1)
+end)
+
+test("a negative cooldown is replaced", function()
+  local w = Wow.boot({ db = { settings = { cooldown = -1 } } })
+  eq(w:db().settings.cooldown, 60)
+  invitesOrg(w)
+end)
+
+test("a cooldown that is not a number value is replaced", function()
+  local w = Wow.boot({ db = { settings = { cooldown = 0 / 0 } } })
+  eq(w:db().settings.cooldown, 60)
+end)
