@@ -76,3 +76,47 @@ test("a trailing decimal separator is dropped", function()
   has(adWithPortalPrice("5,"), "- 5g |")
   has(adWithPortalPrice("1,50"), "- 1.50g |")
 end)
+
+test("a long greeting is clipped to 255 bytes", function()
+  local w = Wow.boot()
+  w:db().settings.greetText = string.rep("x", 252) .. "{name}"
+  whisper(w, "org")
+  eq(#w.sent, 1)
+  eq(#w.sent[1][1], 255)
+end)
+
+test("clipping does not split a multibyte character", function()
+  local w = Wow.boot()
+  w:db().settings.greetText = string.rep("\195\164", 130)
+  whisper(w, "org")
+  eq(#w.sent, 1)
+  eq(w.sent[1][1], string.rep("\195\164", 127))
+end)
+
+test("a long farewell is clipped to 255 bytes", function()
+  local w = Wow.boot()
+  w:db().settings.byeText = string.rep("x", 300)
+  w.state.trade = { name = "Alice", money = 10000 }
+  w:fire("TRADE_SHOW")
+  w:fire("TRADE_MONEY_CHANGED")
+  w:fire("UI_INFO_MESSAGE", 1, ERR_TRADE_COMPLETE)
+  eq(#w.sent, 1)
+  eq(#w.sent[1][1], 255)
+end)
+
+test("a long advert is clipped to 255 bytes", function()
+  local w = Wow.boot()
+  w:db().settings.portalPrice = string.rep("9", 240) .. "x"
+  w:click(w:byText("Werbung im Handel posten"))
+  eq(#w.sent, 1)
+  ok(#w.sent[1][1] <= 255, "advert too long")
+end)
+
+test("a failed whisper is reported in debug mode", function()
+  local w = Wow.boot()
+  w:slash("debug")
+  w.state.whisperError = "blocked"
+  whisper(w, "org")
+  eq(#w.invites, 1)
+  has(w.printed[#w.printed], "Flüstern fehlgeschlagen")
+end)

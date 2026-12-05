@@ -227,6 +227,18 @@ end
 
 local SendChat = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
 
+-- chat messages are limited to 255 bytes; never cut inside a UTF-8 sequence
+local function Clip(text)
+  if #text <= 255 then return text end
+  local cut = 255
+  while cut > 0 do
+    local byte = text:byte(cut + 1)
+    if byte < 128 or byte > 191 then break end
+    cut = cut - 1
+  end
+  return text:sub(1, cut)
+end
+
 function FP:PriceText(raw)
   raw = (raw or ""):match("^%s*(.-)%s*$")
   if raw == "" then return nil end
@@ -277,6 +289,7 @@ end
 function FP:PostAd()
   local msg = self:BuildAd()
   if not msg then Print("Kein Service aktiv – nichts zu posten.") return end
+  msg = Clip(msg)
   local id = FindChannel()
   if id then
     SendChat(msg, "CHANNEL", nil, id)
@@ -303,7 +316,10 @@ end
 
 local function Whisper(text, target)
   text = text and text:match("^%s*(.-)%s*$")
-  if text and text ~= "" and target then pcall(SendChat, text, "WHISPER", nil, target) end
+  if text and text ~= "" and target then
+    local ok, err = pcall(SendChat, Clip(text), "WHISPER", nil, target)
+    if not ok then Debug("Flüstern fehlgeschlagen:", err) end
+  end
 end
 
 function FP:WhisperPrice(target, d)
