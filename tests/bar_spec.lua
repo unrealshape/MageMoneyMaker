@@ -21,11 +21,11 @@ local function anchor(frame)
   return { point, relativePoint, x, y }
 end
 
-test("bar is shown at login with its three buttons", function()
+test("bar is shown at login with its four buttons", function()
   local w = Wow.boot()
   eq(bar(w):IsShown(), true)
   eq(w:db().settings.barShown, true)
-  for _, text in ipairs({ "Aktiv", "Werbung", "Fenster" }) do
+  for _, text in ipairs({ "Aktiv", "Werbung", "Gruppe 0", "Fenster" }) do
     ok(w:byText(text, bar(w)), "missing button " .. text)
   end
   eq(window(w):IsShown(), false)
@@ -189,4 +189,39 @@ test("help line names the leiste command", function()
   local w = Wow.boot()
   w:slash("bogus")
   has(w.printed[#w.printed], "/mmm leiste")
+end)
+
+test("bar group button counts others and opens the list", function()
+  local w = Wow.boot()
+  local button = w:byText("Gruppe 0", bar(w))
+  w:join("Bob")
+  eq(w:textsOf(button), { "Gruppe 1" })
+  local shown = function(t) for _, x in ipairs(w:allText()) do if x == t then return true end end end
+  ok(not shown("Bob"))
+  w:click(button)
+  ok(shown("Bob")); ok(shown("Verlassen"))
+  w:click(w:byText("Verlassen", bar(w)))
+  eq(w.leaves, 1)
+  w:click(button)
+  ok(not shown("Bob"))
+end)
+
+test("bar group list follows the roster while open", function()
+  local w = Wow.boot()
+  w:click(w:byText("Gruppe 0", bar(w)))
+  ok(w:byText("Niemand in der Gruppe", bar(w)))
+  w:join("Bob")
+  ok(w:byText("Bob", bar(w)))
+  w:hover(w:byText("Gruppe 1", bar(w)))
+  eq(w:tooltip(), { "Gruppe", "Klick: Gruppenliste öffnen oder schließen." })
+end)
+
+test("an armed kick all shows in window and bar", function()
+  local w = Wow.boot({ members = { "Bob" } })
+  w:slash("")
+  w:click(w:byText("Gruppe 1", bar(w)))
+  w:click(w:byText("Alle kicken", bar(w)))
+  local armed = w:byText("Wirklich alle?", window(w))
+  w:click(armed)
+  eq(w.kicks, { "Bob" })
 end)

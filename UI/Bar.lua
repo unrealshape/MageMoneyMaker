@@ -8,14 +8,32 @@ local Bar = {}
 ns.Bar = Bar
 
 local PAD, GAP, GRIP, BUTTON_H = 8, 6, 14, 24
-local STATUS_W, AD_W, WINDOW_W = 84, 78, 70
+local STATUS_W, AD_W, GROUP_W, WINDOW_W = 84, 78, 66, 70
 
-local frame, statusButton, windowButton
+local frame, statusButton, groupButton, windowButton
+local drop, groupPanel
 
 local function Place(button, width, x)
   button:SetSize(width, BUTTON_H)
   button:SetPoint("LEFT", x, 0)
   return x + width + GAP
+end
+
+local function ToggleGroup()
+  drop:SetShown(not drop:IsShown())
+  if drop:IsShown() then groupPanel:Refresh() end
+end
+
+-- child of the bar, so hiding the bar hides the list with it
+local function CreateDropdown(width)
+  drop = CreateFrame("Frame", nil, frame, "BackdropTemplate")
+  drop:SetSize(width, ns.GroupPanel.HEIGHT + 2 * PAD)
+  drop:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, -2)
+  drop:EnableMouse(true)
+  Flat(drop, C.bg)
+  drop:Hide()
+  groupPanel = ns.GroupPanel.Create(drop, width - 2 * PAD, "Verlassen")
+  groupPanel:SetPoint("TOPLEFT", PAD, -PAD)
 end
 
 -- the buttons swallow the mouse, so the grip and a wide margin are what can be dragged
@@ -60,6 +78,10 @@ function Bar.Create()
   statusButton = Widgets.StatusPill(frame)
   x = Place(statusButton, STATUS_W, x)
   x = Place(Widgets.AdButton(frame, "Werbung"), AD_W, x)
+  groupButton = Widgets.Button(frame, "Gruppe 0", ToggleGroup, "Klick: Gruppenliste öffnen oder schließen.")
+  -- the label carries a count, the tooltip title must not freeze it
+  groupButton.title = "Gruppe"
+  x = Place(groupButton, GROUP_W, x)
 
   windowButton = CreateFrame("Button", nil, frame, "BackdropTemplate")
   windowButton.text = Text(windowButton, 11)
@@ -70,7 +92,9 @@ function Bar.Create()
   Tooltip(windowButton, "Fenster", "Klick: Fenster öffnen oder schließen.")
   x = Place(windowButton, WINDOW_W, x)
 
-  frame:SetSize(x - GAP + PAD, BUTTON_H + 2 * PAD)
+  local width = x - GAP + PAD
+  frame:SetSize(width, BUTTON_H + 2 * PAD)
+  CreateDropdown(width)
   Bar.Refresh()
 end
 
@@ -80,6 +104,9 @@ function Bar.Refresh()
   frame:SetShown(s.barShown)
   Widgets.StyleStatus(statusButton, s.enabled)
   Flat(windowButton, C.panel, C.border)
+  groupButton.text:SetText("Gruppe " .. ns.Group:Count())
+  Widgets.StyleButton(groupButton, false)
+  if drop:IsShown() then groupPanel:Refresh() end
 end
 
 local function RefreshViews()
