@@ -88,6 +88,7 @@ function handlers.GROUP_ROSTER_UPDATE()
   ns.Group:IsArmed()
   ns.Group:IsLeaveArmed()
   ns.Buyers:OnRoster()
+  ns.Requests:OnRoster()
   Events:Changed()
 end
 

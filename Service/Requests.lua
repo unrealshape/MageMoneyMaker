@@ -59,3 +59,16 @@ end
 function Requests:Dismiss(sender)
   if Remove(sender) then Changed() end
 end
+
+-- never calls onChange: the roster handler refreshes the views right after
+function Requests:OnRoster()
+  local removed = false
+  for i = #list, 1, -1 do
+    local name = list[i].name
+    if UnitInParty(name) or UnitInRaid(name) then
+      table.remove(list, i)
+      removed = true
+    end
+  end
+  return removed
+end

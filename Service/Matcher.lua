@@ -6,10 +6,14 @@ ns.Matcher = Matcher
 local find, lower, gsub = string.find, string.lower, string.gsub
 local destinations, keywords = ns.Destinations.list, ns.Keywords
 
+-- longer sentences that only mention a mage are chat about something else
+local MAX_MAGE_WORDS = 4
+
 -- prebuilt so the chat handler allocates nothing
 local intentList, junkList, strong, weak = {}, {}, {}, {}
-local inviteList, requestList, buyList, placeList, refusalList = {}, {}, {}, {}, {}
+local inviteList, buyList, placeList, refusalList = {}, {}, {}, {}
 local portList, refusalPrefixList = {}, {}
+local softJunkList, strongBuyList, mageList, purposeList = {}, {}, {}, {}
 
 local function padded(...)
   local list = {}
@@ -49,16 +53,21 @@ end
 function Matcher:Rebuild(extraIntent, extraJunk)
   intentList = padded(keywords.intent, extraIntent)
   junkList = padded(keywords.junk, extraJunk)
+  softJunkList = padded(keywords.softJunk)
+  strongBuyList = padded(keywords.strongBuy)
   inviteList = padded(keywords.invite)
   portList = padded(keywords.port)
-  requestList = padded(keywords.request)
-  -- a port word alone must not count as its own buy word
-  local isRequest = {}
-  for _, w in ipairs(keywords.request) do isRequest[w] = true end
+  mageList = padded(keywords.mage)
+  purposeList = padded(keywords.purpose)
+  -- a port or mage word alone must not count as its own buy word
+  local notBuy = {}
+  for _, words in ipairs({ keywords.port, keywords.mage }) do
+    for _, w in ipairs(words) do notBuy[w] = true end
+  end
   buyList = {}
   for _, words in ipairs({ keywords.intent, extraIntent }) do
     for _, w in ipairs(words) do
-      if not isRequest[lower(w)] then buyList[#buyList + 1] = " " .. lower(w) .. " " end
+      if not notBuy[lower(w)] then buyList[#buyList + 1] = " " .. lower(w) .. " " end
     end
   end
   refusalList, refusalPrefixList = {}, {}
@@ -81,8 +90,12 @@ function Matcher:Rebuild(extraIntent, extraJunk)
   end
 end
 
+-- "wtb port to org pst" is a buyer, "ports to org, pst" a seller
 function Matcher:Junk(text)
-  return hasAny(text, junkList)
+  local hit = hasAny(text, junkList)
+  if hit then return hit end
+  hit = hasAny(text, softJunkList)
+  if hit and not hasAny(text, strongBuyList) then return hit end
 end
 
 function Matcher:Intent(text)
@@ -99,8 +112,15 @@ function Matcher:Refusal(text)
   return hasAny(text, refusalList)
 end
 
+-- a mage word is vaguer than a port word: "LF mage for strat" or a question about the
+-- trainer is no port request
 function Matcher:Request(text)
-  return hasAny(text, requestList) and hasAny(text, buyList)
+  if not hasAny(text, buyList) then return end
+  if hasAny(text, portList) then return true end
+  if hasAny(text, mageList) and not hasAny(text, purposeList)
+    and Words(text, MAX_MAGE_WORDS) <= MAX_MAGE_WORDS then
+    return true
+  end
 end
 
 -- a whisper like "port pls" or "portal?" asks as clearly as "inv"

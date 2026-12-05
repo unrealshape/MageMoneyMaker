@@ -8,13 +8,18 @@ ns.Keywords = {
   },
   invite = { "inv", "invite" },
   port = { "port", "ports", "portal", "portals", "prt" },
-  request = { "port", "ports", "portal", "portals", "prt", "mage", "mages" },
+  mage = { "mage", "mages" },
+  -- "LF mage for strat": a mage wanted for something other than a port
+  purpose = { "for", "für" },
   junk = {
-    "wts", "selling", "sell", "verkaufe", "offering", "whisper", "pst", "w me",
+    "wts", "selling", "sell", "verkaufe", "offering",
     "guild", "gilde", "recruit", "recruiting", "tank", "healer", "heal", "dps",
     "lfm", "lfg", "all cities", "alle städte", "tips", "trinkgeld", "boost",
-    "vk", "flüster", "flüstere", "flüstert",
+    "vk", "lfw", "lf work", "for hire",
   },
+  -- sellers ask for whispers, but so do buyers: these count only without a strong buy word
+  softJunk = { "whisper", "pst", "w me", "flüster", "flüstere", "flüstert" },
+  strongBuy = { "wtb", "buying", "buy", "lf", "lfp", "looking", "suche", "brauche", "kaufe" },
   -- whispers that mention an invite or a service without asking for one: <prefix> <link> <noun>
   refusal = {
     {

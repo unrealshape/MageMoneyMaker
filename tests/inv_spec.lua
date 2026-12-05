@@ -606,3 +606,69 @@ test("please, bitte and kaufe are buy words", function()
   eq(w.invites, { "A", "B", "C", "D" })
   ok(M():Request(norm("please, a port")))
 end)
+
+test("soft junk does not stop a clear buyer", function()
+  local w = Wow.boot()
+  channel(w, "WTB port to org pst", "A")
+  channel(w, "LF port UC, w me", "B")
+  channel(w, "suche port nach org, flüstert mich an", "C")
+  eq(w.invites, { "A", "B", "C" })
+end)
+
+test("soft junk still stops offers without a strong buy word", function()
+  local w = Wow.boot()
+  channel(w, "ports to org, pst", "A")
+  channel(w, "need a port? whisper me", "B")
+  channel(w, "WTS ports to org pst", "C")
+  whisper(w, "need a port? whisper me", "D")
+  eq(w.invites, {})
+  eq(R():Count(), 0)
+end)
+
+test("work offers are junk even with a buy word", function()
+  local w = Wow.boot()
+  channel(w, "LFW port to org", "A")
+  channel(w, "lf work, port to org", "B")
+  channel(w, "mage for hire, port org", "C")
+  eq(w.invites, {})
+end)
+
+test("added junk words are hard", function()
+  local w = Wow.boot()
+  w:slash("junk dm me")
+  channel(w, "wtb port org, dm me", "A")
+  eq(w.invites, {})
+end)
+
+test("mage requests must be short and not for something else", function()
+  Wow.boot()
+  for _, msg in ipairs({ "any mage?", "need a mage pls", "LF mage", "lf port for my alt" }) do
+    eq(M():Request(norm(msg)), true, msg)
+  end
+  for _, msg in ipairs({ "LF mage for strat", "where is the mage trainer, anyone?", "brauche mage für dm",
+    "mage", "any mage here who can help me" }) do
+    eq(M():Request(norm(msg)), nil, msg)
+  end
+end)
+
+test("only clear requests are listed", function()
+  local w = Wow.boot()
+  channel(w, "LF mage for strat", "A")
+  channel(w, "where is the mage trainer, anyone?", "B")
+  channel(w, "any mage?", "C")
+  channel(w, "need a mage pls", "D")
+  local names = {}
+  for i, e in ipairs(R():List()) do names[i] = e.name end
+  eq(names, { "D", "C" })
+end)
+
+test("requests of players who joined are dropped at once", function()
+  local w = Wow.boot()
+  local button = w:byText("Anfragen 0", w:frame("MageMoneyMakerBar"))
+  channel(w, "lf mage", "Ann")
+  channel(w, "lf mage", "Bob")
+  eq(w:textsOf(button), { "Anfragen 2" })
+  w:join("Ann")
+  eq(w:textsOf(button), { "Anfragen 1" })
+  eq(R():List()[1].name, "Bob")
+end)
