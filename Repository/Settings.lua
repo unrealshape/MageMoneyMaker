@@ -81,7 +81,8 @@ local function Sanitize(s)
   for _, key in ipairs({ "extraJunk", "extraIntent" }) do
     local words = {}
     for _, v in pairs(s[key] or {}) do
-      if type(v) == "string" then words[#words + 1] = v end
+      -- an empty word would match every message
+      if type(v) == "string" and v:match("%S") then words[#words + 1] = v end
     end
     s[key] = words
   end

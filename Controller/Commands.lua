@@ -23,6 +23,7 @@ local function IsSecret(v)
 end
 
 local MISSING = "|cffff0000FEHLT|r"
+local MAX_COOLDOWN = 3600
 
 -- Functions other layers look up, in the order they try them. Group and Availability keep
 -- their lists next to their lookups; the others are listed here. A chain is consulted one
@@ -150,8 +151,11 @@ function Commands:Run(input)
   elseif cmd == "kauf" and rest ~= "" then
     AddWord(s.extraIntent, rest, "Kaufwort")
   elseif cmd == "cd" then
-    if rest:match("^%d+$") then
-      s.cooldown = tonumber(rest)
+    local seconds = rest:match("^%d+$") and tonumber(rest)
+    if seconds and seconds > MAX_COOLDOWN then
+      Print("Cooldown: höchstens " .. MAX_COOLDOWN .. " s")
+    elseif seconds then
+      s.cooldown = seconds
       Print("Cooldown pro Spieler: " .. s.cooldown .. " s")
     else
       Print("Cooldown: ganze Zahl ab 0, z. B. /mmm cd 60")

@@ -4,7 +4,8 @@ local Trade = {}
 ns.Trade = Trade
 
 -- received: net gold seen last; latched: net gold at the double accept (money fields may read 0 later)
-local received, latched, partner = 0, nil, nil
+-- partner is the full name used for lookups, whisperTo the form the client accepts as target
+local received, latched, partner, whisperTo = 0, nil, nil, nil
 local open, closed = false, false
 
 local function IsSecret(v)
@@ -19,16 +20,18 @@ local function Net()
 end
 
 local function Reset()
-  received, latched, partner = 0, nil, nil
+  received, latched, partner, whisperTo = 0, nil, nil, nil
   open, closed = false, false
 end
 
 function Trade:Open()
   Reset()
   open = true
-  local n, r = UnitName("NPC")
-  if n and not IsSecret(n) and not IsSecret(r) and n ~= "" and n ~= UNKNOWNOBJECT then
-    partner = (r and r ~= "") and (n .. "-" .. r) or n
+  -- the second value is the surname in this client, not a realm
+  local first, surname = UnitName("NPC")
+  if first and not IsSecret(first) and not IsSecret(surname) and first ~= "" and first ~= UNKNOWNOBJECT then
+    partner = ns.Names.Full(first, surname)
+    whisperTo = (surname and surname ~= "") and (first .. "-" .. surname) or first
   end
   ns.Messages.Debug("Handel geöffnet:", partner or "?")
 end
@@ -60,13 +63,13 @@ end
 -- the end may be reported more than once; only the first report books
 function Trade:Complete()
   if not open then return end
-  local paid, who = latched or received, partner
+  local paid, who, target = latched or received, partner, whisperTo
   Reset()
   ns.Messages.Debug("Handel abgeschlossen:", paid)
   if paid > 0 then
     ns.Stats:Add("income", paid)
     ns.Stats:Add("trades", 1)
-    ns.Messages:Bye(who)
+    ns.Messages:Bye(target, who)
   end
 end
 

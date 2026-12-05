@@ -787,7 +787,7 @@ test("a refused invite moves the buyer and all later buyers to the request list"
   eq(w.invites, {})
   eq(rowOf("Ann"), { "Ann", "ORG" })
   eq(#w.sent, 0)
-  eq(linesWith(w, " -> "), 0)
+  eq(linesWith(w, " eingeladen"), 0)
   eq(B():Label("Ann"), nil)
   whisper(w, "inv", "Bob")
   channel(w, "wtb port uc", "Cid")

@@ -36,8 +36,10 @@ function Messages.Money(c)
   return neg and ("-" .. s) or s
 end
 
--- chat messages are limited to 255 bytes; never cut inside a UTF-8 sequence
+-- The chat API rejects a single pipe, so user texts are sent with literal pipes. Chat messages
+-- are limited to 255 bytes; never cut inside a UTF-8 sequence or an escaped pipe.
 local function Clip(text)
+  text = gsub(gsub(text, "||", "|"), "|", "||")
   if #text <= 255 then return text end
   local cut = 255
   while cut > 0 do
@@ -45,7 +47,9 @@ local function Clip(text)
     if byte < 128 or byte > 191 then break end
     cut = cut - 1
   end
-  return text:sub(1, cut)
+  text = text:sub(1, cut)
+  if #text:match("|*$") % 2 == 1 then text = text:sub(1, -2) end
+  return text
 end
 
 function Messages:PriceText(raw)
@@ -162,8 +166,8 @@ function Messages:AskCity(target, clicked)
   Whisper(ns.Settings.db.german and "Welche Stadt brauchst du?" or "Which city do you need?", target, clicked)
 end
 
-function Messages:Bye(target)
+function Messages:Bye(target, name)
   if not target then return end
   local s = ns.Settings.db
-  if s.sendBye then Whisper(Fill(s.byeText, { name = Ambiguate(target, "none") }), target) end
+  if s.sendBye then Whisper(Fill(s.byeText, { name = Ambiguate(name or target, "none") }), target) end
 end

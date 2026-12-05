@@ -4,13 +4,16 @@ local Requests = {}
 ns.Requests = Requests
 
 local GetTime = GetTime
-local Names = ns.Names
+local Names, Messages, Buyers = ns.Names, ns.Messages, ns.Buyers
 
 Requests.MAX = 5
 Requests.TTL = 120
+Requests.ANNOUNCE_SECONDS = 120
 
 -- session only, newest first
 local list = {}
+-- Names.Key -> time of the last chat line about a new request
+local announced = {}
 
 local function Find(sender)
   local key = Names.Key(sender)
@@ -33,14 +36,27 @@ local function Changed()
   if Requests.onChange then ns.Safe(Requests.onChange) end
 end
 
--- the destination lets a later click greet with the price instead of asking for the city
-function Requests:Add(sender, msg, d)
+local function Announce(entry)
+  local now = entry.at
+  for key, at in pairs(announced) do
+    if now - at >= Requests.ANNOUNCE_SECONDS then announced[key] = nil end
+  end
+  if announced[entry.key] then return end
+  announced[entry.key] = now
+  Messages.Print("Anfrage: " .. entry.name .. " -> " .. Buyers.DestLabel(entry.dest))
+end
+
+-- the destination lets a later click greet with the price instead of asking for the city;
+-- quiet: the caller prints its own line
+function Requests:Add(sender, msg, d, quiet)
   if Names.InGroup(sender) then return end
-  Remove(sender)
-  table.insert(list, 1, {
+  local known = Remove(sender)
+  local entry = {
     sender = sender, key = Names.Key(sender), name = Ambiguate(sender, "none"), text = msg, at = GetTime(), dest = d,
-  })
+  }
+  table.insert(list, 1, entry)
   list[self.MAX + 1] = nil
+  if not known and not quiet then Announce(entry) end
   Changed()
 end
 

@@ -263,3 +263,79 @@ test("the purge keeps a buyer who is in the group", function()
   eq(M().Buyers:Has("Buyer"), true)
   eq(M().Buyers:Has("Gone"), false)
 end)
+
+local function trade(w, name, surname)
+  w.state.trade = { money = 10000, name = name, realm = surname }
+  w:fire("TRADE_SHOW")
+  w:fire("TRADE_MONEY_CHANGED")
+  w:fire("UI_INFO_MESSAGE", 1, ERR_TRADE_COMPLETE)
+end
+
+test("the farewell names the full partner and is whispered in the hyphen form", function()
+  local w = Wow.boot()
+  trade(w, "Alice", "Smith")
+  eq(w.sent[#w.sent], { "Thanks Alice Smith, have a safe trip!", "WHISPER", nil, "Alice-Smith" })
+  trade(w, "Bob", "")
+  eq(w.sent[#w.sent], { "Thanks Bob, have a safe trip!", "WHISPER", nil, "Bob" })
+end)
+
+local function bye(text)
+  local w = Wow.boot()
+  w:db().settings.byeText = text
+  trade(w, "Alice")
+  return w.sent[#w.sent][1]
+end
+
+test("a pipe in a user text is sent as a literal pipe", function()
+  eq(bye("a | b || c ||| d"), "a || b || c |||| d")
+  local w = Wow.boot()
+  w:db().settings.portalPrice = "1g | tip"
+  whisper(w, "wtb port org")
+  has(w.sent[1][1], "1g || tip")
+  w:click(w:byText("Werbung", w:frame("MageMoneyMakerBar")))
+  has(w.sent[#w.sent][1], "1g || tip")
+end)
+
+test("clipping never splits an escaped pipe or a character", function()
+  eq(bye(string.rep("a", 254) .. "|"), string.rep("a", 254))
+  eq(bye(string.rep("a", 253) .. "|b"), string.rep("a", 253) .. "||")
+  eq(bye(string.rep("a", 252) .. "|\195\164"), string.rep("a", 252) .. "||")
+  eq(bye(string.rep("a", 254) .. "\195\164"), string.rep("a", 254))
+  eq(bye(string.rep("|", 400)), string.rep("|", 254))
+end)
+
+test("cd rejects more than an hour", function()
+  local w = Wow.boot()
+  w:slash("cd 3600")
+  eq(w:db().settings.cooldown, 3600)
+  w:slash("cd 3601")
+  eq(w:db().settings.cooldown, 3600)
+  has(w.printed[#w.printed], "höchstens 3600")
+end)
+
+test("empty saved words are dropped on load", function()
+  local w = Wow.boot({ db = { settings = { extraJunk = { "", "cheap", "  " }, extraIntent = { "" } } } })
+  eq(w:db().settings.extraJunk, { "cheap" })
+  eq(w:db().settings.extraIntent, {})
+end)
+
+test("a new request is announced once per player in two minutes", function()
+  local w = Wow.boot()
+  local R = M().Requests
+  local ORG = M().Destinations.list
+  for _, d in ipairs(ORG) do
+    if d.key == "ORG" then ORG = d break end
+  end
+  R:Add("Buyer", "x", ORG)
+  R:Add("Buyer", "y", ORG)
+  eq(linesWith(w, "Anfrage: Buyer -> Orgrimmar"), 1)
+  R:Add("Other", "x")
+  eq(linesWith(w, "Anfrage: Other -> ?"), 1)
+  R:Dismiss("Buyer")
+  R:Add("Buyer", "x", ORG)
+  eq(linesWith(w, "Anfrage: Buyer"), 1)
+  R:Dismiss("Buyer")
+  w:advance(120)
+  R:Add("Buyer", "x", ORG)
+  eq(linesWith(w, "Anfrage: Buyer"), 2)
+end)
