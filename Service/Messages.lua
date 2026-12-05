@@ -72,7 +72,7 @@ function Messages:BuildAd()
   end
   if #parts == 0 then return nil end
   return (de and "VK " or "WTS ") .. table.concat(parts, " // ")
-    .. (de and " // Einfach anschreiben, Einladung kommt sofort!" or " // Just whisper me, instant invite!")
+    .. (de and " // Flüstere 'inv' für sofortige Einladung!" or " // Whisper 'inv' for instant invite!")
 end
 
 local function FindChannel()
@@ -84,6 +84,7 @@ end
 
 -- must be called from a click: public chat requires a hardware event
 function Messages:PostAd()
+  if not ns.Settings.db.enabled then self.Print("Pausiert – Werbung wird nicht gepostet.") return end
   local msg = self:BuildAd()
   if not msg then self.Print("Kein Service aktiv – nichts zu posten.") return end
   msg = Clip(msg)
@@ -112,6 +113,7 @@ local function Offer(d)
 end
 
 local function Whisper(text, target)
+  if not ns.Settings.db.enabled then return end
   text = text and text:match("^%s*(.-)%s*$")
   if text and text ~= "" and target then
     local ok, err = pcall(SendChat, Clip(text), "WHISPER", nil, target)

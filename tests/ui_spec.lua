@@ -1,4 +1,4 @@
-local AD = "WTS Portals to Orgrimmar, Undercity - 1g // Water - 20s per stack // Just whisper me, instant invite!"
+local AD = "WTS Portals to Orgrimmar, Undercity - 1g // Water - 20s per stack // Whisper 'inv' for instant invite!"
 local AD_BUTTON = "Werbung posten"
 
 local function open(opts)

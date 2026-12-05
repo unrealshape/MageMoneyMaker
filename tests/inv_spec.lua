@@ -294,3 +294,28 @@ test("collecting a request creates no timers", function()
   channel(w, "lf mage", "Ann")
   eq(w.timers, before)
 end)
+
+test("paused: nothing automatic, bookkeeping continues", function()
+  local w = Wow.boot()
+  channel(w, "lf mage", "Ann")
+  eq(R():Count(), 1)
+  w:slash("off")
+  eq(R():Count(), 0)
+  channel(w, "lf mage", "Bob"); whisper(w, "inv"); whisper(w, "org", "Cid")
+  eq(R():Count(), 0); eq(#w.invites, 0)
+  eq(MageMoneyMaker.Inviter:InviteRequest("Ann"), "paused")
+  w.state.trade.name = "Alice"
+  w:fire("TRADE_SHOW")
+  w.state.trade.money = 10000
+  w:fire("TRADE_MONEY_CHANGED")
+  w:fire("UI_INFO_MESSAGE", 1, ERR_TRADE_COMPLETE)
+  eq(#w.sent, 0)
+  eq(MageMoneyMaker.Stats:Bucket("session").income, 10000)
+  w.state.hardware = true
+  MageMoneyMaker.Messages:PostAd()
+  w.state.hardware = false
+  eq(#w.sent, 0); eq(#w.blocked, 0)
+  has(w.printed[#w.printed], "Pausiert – Werbung wird nicht gepostet.")
+  w:slash("on")
+  eq(R():Count(), 0)
+end)

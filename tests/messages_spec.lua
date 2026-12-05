@@ -1,4 +1,4 @@
-local TAIL = " // Just whisper me, instant invite!"
+local TAIL = " // Whisper 'inv' for instant invite!"
 
 local function preview(w)
   w:slash("werbung")
@@ -24,7 +24,7 @@ test("german advert", function()
   local w = Wow.boot()
   w:db().settings.german = true
   eq(preview(w),
-    "VK Portale nach Orgrimmar, Unterstadt - 1g // Wasser - 20s pro Stack // Einfach anschreiben, Einladung kommt sofort!")
+    "VK Portale nach Orgrimmar, Unterstadt - 1g // Wasser - 20s pro Stack // Flüstere 'inv' für sofortige Einladung!")
 end)
 
 test("a plain number is read as gold", function()
