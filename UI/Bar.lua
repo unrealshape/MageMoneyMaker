@@ -37,7 +37,7 @@ function Bar.Create()
 
   -- not in UISpecialFrames: the bar has to survive Escape
   frame = CreateFrame("Frame", "MageMoneyMakerBar", UIParent, "BackdropTemplate")
-  frame:SetFrameStrata("MEDIUM")
+  frame:SetFrameStrata("HIGH")
   frame:SetClampedToScreen(true)
   frame:SetMovable(true)
   frame:EnableMouse(true)
@@ -52,7 +52,7 @@ function Bar.Create()
   if s.barPos then
     frame:SetPoint(s.barPos[1], UIParent, s.barPos[2], s.barPos[3], s.barPos[4])
   else
-    frame:SetPoint("TOP", UIParent, "TOP", 0, -120)
+    frame:SetPoint("TOP", UIParent, "TOP", 0, -20)
   end
   CreateGrip()
 

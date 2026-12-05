@@ -40,7 +40,7 @@ end
 
 local REGION = "SetPoint GetPoint SetWidth SetHeight SetSize GetWidth Show Hide IsShown SetShown"
 local FRAME = "SetScript CreateTexture CreateFontString EnableMouse RegisterEvent RegisterUnitEvent "
-  .. "SetFrameStrata SetClampedToScreen SetMovable RegisterForDrag StartMoving StopMovingOrSizing"
+  .. "SetFrameStrata GetFrameStrata SetClampedToScreen SetMovable RegisterForDrag StartMoving StopMovingOrSizing"
 local BACKDROP = "SetBackdrop SetBackdropColor SetBackdropBorderColor"
 
 local ALLOWED = {
@@ -57,7 +57,7 @@ local methods = {}
 
 local function nothing() end
 for _, name in ipairs({
-  "EnableMouse", "SetFrameStrata", "SetClampedToScreen", "SetMovable", "RegisterForDrag",
+  "EnableMouse", "SetClampedToScreen", "SetMovable", "RegisterForDrag",
   "StartMoving", "StopMovingOrSizing", "RegisterForClicks", "SetBackdrop", "SetBackdropColor",
   "SetBackdropBorderColor", "SetAutoFocus", "SetMaxLetters", "SetFont", "SetTextColor",
   "SetTextInsets", "SetJustifyH", "SetSpacing", "SetTexture", "SetVertexColor", "SetTexCoord",
@@ -100,6 +100,9 @@ function methods.GetPoint(self)
   local p = self._points[1]
   if p then return p[1], p[2], p[3], p[4], p[5] end
 end
+
+function methods.SetFrameStrata(self, strata) self._strata = strata end
+function methods.GetFrameStrata(self) return self._strata end
 
 function methods.SetWidth(self, width) self._width = width end
 function methods.SetHeight(self, height) self._height = height end

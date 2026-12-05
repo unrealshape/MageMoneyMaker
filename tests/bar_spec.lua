@@ -31,6 +31,17 @@ test("bar is shown at login with its three buttons", function()
   eq(window(w):IsShown(), false)
 end)
 
+test("bar starts near the top edge, clear of the centred window", function()
+  local w = Wow.boot()
+  eq(anchor(bar(w)), { "TOP", "TOP", 0, -20 })
+end)
+
+test("bar draws above the window", function()
+  local w = Wow.boot()
+  eq(window(w):GetFrameStrata(), "MEDIUM")
+  eq(bar(w):GetFrameStrata(), "HIGH")
+end)
+
 test("bar does not close with escape", function()
   local w = Wow.boot()
   ok(bar(w), "no bar")
@@ -127,7 +138,7 @@ test("a broken saved bar position is dropped", function()
   for _, broken in ipairs({ "bad", {}, { "TOP", "TOP", "1", 2 }, { "TOP", 5, 1, 2 } }) do
     local w = Wow.boot({ db = { settings = { destAuto = true, barPos = broken } } })
     eq(w:db().settings.barPos, nil)
-    eq(anchor(bar(w)), { "TOP", "TOP", 0, -120 })
+    eq(anchor(bar(w)), { "TOP", "TOP", 0, -20 })
   end
 end)
 
