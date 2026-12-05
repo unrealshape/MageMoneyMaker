@@ -418,6 +418,7 @@ end)
 
 test("polite and unrelated wording still invites", function()
   local w = Wow.boot()
+  w:db().settings.autoRaid = true
   local msgs = { "inv pls, thanks", "ty, inv", "danke, inv bitte", "no problem, inv me", "waiting for inv", "looking for invite" }
   for i, msg in ipairs(msgs) do
     whisper(w, msg, "P" .. i)
@@ -468,6 +469,7 @@ end)
 
 test("a whispered port request without a city invites and asks for the city", function()
   local w = Wow.boot()
+  w:db().settings.autoRaid = true
   for i, msg in ipairs({ "port pls", "wtb portal", "need a port", "portal?", "can i buy a port" }) do
     whisper(w, msg, "P" .. i)
     eq(#w.invites, i, msg)
@@ -721,6 +723,7 @@ end)
 
 test("at most ten automatic invites a minute, the rest is listed", function()
   local w = Wow.boot()
+  w:db().settings.autoRaid = true
   eq(MageMoneyMaker.Inviter.MAX_PER_MINUTE, 10)
   w:slash("debug")
   for i = 1, 11 do whisper(w, "org", "P" .. i) end

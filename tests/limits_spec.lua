@@ -131,3 +131,60 @@ test("the player limit ignores the spelling of the name", function()
   whisper(w, "wtb port org", "Jan Smith")
   eq(#w.invites, 2)
 end)
+
+local function ask(w, ...)
+  for _, name in ipairs({ ... }) do whisper(w, "wtb port org", name) end
+end
+
+local function clickInvite(w, name) return M().Inviter:InviteRequest(name) end
+
+test("four open invites fill an empty party for automatic invites", function()
+  local w = Wow.boot()
+  w:db().settings.debug = true
+  ask(w, "One", "Two", "Three", "Four", "Five")
+  eq(#w.invites, 4)
+  eq(linesWith(w, "nicht eingeladen (4 Einladungen offen): Five"), 1)
+  eq(M().Requests:Dest("Five").key, "ORG")
+  eq(clickInvite(w, "Five"), "invited")
+  w:advance(60)
+  ask(w, "Six")
+  eq(#w.invites, 6)
+end)
+
+test("with auto raid an empty party is not limited by open invites", function()
+  local w = Wow.boot()
+  w:db().settings.autoRaid = true
+  ask(w, "One", "Two", "Three", "Four", "Five")
+  eq(#w.invites, 5)
+  eq(w.raidConversions, 0)
+end)
+
+test("a party filled by open invites says so but does not block a click", function()
+  local w = Wow.boot({ members = { "A", "B" } })
+  w:db().settings.debug = true
+  ask(w, "One", "Two", "Three")
+  eq(w.invites, { "One", "Two" })
+  eq(linesWith(w, "nicht eingeladen (Gruppe voll, 2 Einladungen offen): Three"), 1)
+  eq(clickInvite(w, "Three"), "invited")
+  eq(#w.invites, 3)
+end)
+
+test("one open invite is named in the singular", function()
+  local w = Wow.boot({ members = { "A", "B", "C" } })
+  w:db().settings.debug = true
+  ask(w, "One", "Two")
+  eq(linesWith(w, "nicht eingeladen (Gruppe voll, 1 Einladung offen): Two"), 1)
+end)
+
+test("a click is refused only by the real group size", function()
+  local w = Wow.boot({ members = { "A", "B", "C", "D" } })
+  eq(clickInvite(w, "One"), "Gruppe voll")
+  local members = {}
+  for i = 1, 38 do members[i] = "Member" .. i end
+  w = Wow.boot({ members = members })
+  w.state.group.raid = true
+  w:db().settings.debug = true
+  ask(w, "One", "Two")
+  eq(linesWith(w, "nicht eingeladen (Schlachtzug voll, 1 Einladung offen): Two"), 1)
+  eq(clickInvite(w, "Two"), "invited")
+end)

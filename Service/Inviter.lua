@@ -63,21 +63,31 @@ local function GroupSize()
   return IsInGroup() and GetNumGroupMembers() or 0
 end
 
+local function Full(reason, pending, size, limit)
+  if size >= limit or pending == 0 then return reason end
+  return reason .. ", " .. pending .. (pending == 1 and " Einladung offen" or " Einladungen offen")
+end
+
 local function CanInvite(key, clicked)
+  -- open invites take their slot once accepted; a click is judged by the real group size
+  local pending = clicked and 0 or Buyers:PendingCount(key)
   if IsInGroup() then
     if not (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then return false, "kein Leiter" end
     if convertedAt == GetTime() then return false, CONVERTING end
-    -- open invites take their slot once accepted
-    local n = GetNumGroupMembers() + Buyers:PendingCount(key)
+    local size = GetNumGroupMembers()
+    local n = size + pending
     if not IsInRaid() and n >= 5 then
       if ns.Settings.db.autoRaid and (clicked or not conversionFailed) and C_PartyInfo and C_PartyInfo.ConvertToRaid then
         convertedAt = GetTime()
         if pcall(C_PartyInfo.ConvertToRaid) then return false, CONVERTING end
         conversionFailed, convertedAt = true, nil
       end
-      return false, "Gruppe voll"
+      return false, Full("Gruppe voll", pending, size, 5)
     end
-    if IsInRaid() and n >= 40 then return false, "Schlachtzug voll" end
+    if IsInRaid() and n >= 40 then return false, Full("Schlachtzug voll", pending, size, 40) end
+  elseif pending >= 4 and not ns.Settings.db.autoRaid then
+    -- without a group the client takes four invites; a raid cannot be formed yet
+    return false, pending .. " Einladungen offen"
   end
   return true
 end
