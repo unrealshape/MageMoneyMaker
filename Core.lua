@@ -8,27 +8,6 @@ local GetTime, GetMoney = GetTime, GetMoney
 
 FP.DEST = ns.Destinations.list
 
-local DEFAULTS = {
-  enabled    = true,
-  dest       = {},     -- nil = automatic, true/false = manual
-  channels   = { CHANNEL = true, SAY = true, YELL = true, WHISPER = true },
-  whisperLoose = true,
-  cooldown   = 60,
-  autoRaid   = false,
-  joinSound  = true,
-  portalPrice = "1g",     -- a plain number is read as gold
-  waterPrice  = "20s",
-  whisperPrice = true,
-  sendBye    = true,
-  greetText  = "Hi {name}! {angebot}. Please open trade once you're in the group.",
-  byeText    = "Thanks {name}, have a safe trip!",
-  german     = false,
-  extraJunk  = {},
-  extraIntent = {},
-  debug      = false,
-  pos        = nil,
-}
-
 local function Print(...)
   print("|cff66ccffMoneyMaker|r:", ...)
 end
@@ -48,84 +27,9 @@ local function IsSecret(v)
   return issecretvalue and issecretvalue(v) or false
 end
 
-local function CopyDefaults(src, dst)
-  for k, v in pairs(src) do
-    if type(v) == "table" then
-      if type(dst[k]) ~= "table" then dst[k] = {} end
-      CopyDefaults(v, dst[k])
-    elseif dst[k] == nil then
-      dst[k] = v
-    end
-  end
-end
+function FP:Bucket(which) return ns.Stats:Bucket(which) end
 
-local function Today() return date("%Y-%m-%d") end
-
-local function NewBucket() return { income = 0, spent = 0, trades = 0, portals = 0, runesBought = 0 } end
-
-FP.session = NewBucket()
-
-local function TableOr(v) return type(v) == "table" and v or {} end
-
-local function FixCounters(bucket)
-  for k in pairs(NewBucket()) do
-    if type(bucket[k]) ~= "number" then bucket[k] = 0 end
-  end
-end
-
--- saved variables may come from an older version or a manual edit
-local function Sanitize(s)
-  for k, default in pairs(DEFAULTS) do
-    if s[k] ~= nil and type(s[k]) ~= type(default) then s[k] = nil end
-  end
-  -- NaN fails this comparison too
-  if s.cooldown and not (s.cooldown >= 0) then s.cooldown = nil end
-  for _, key in ipairs({ "dest", "channels" }) do
-    for k, v in pairs(s[key] or {}) do
-      if type(v) ~= "boolean" then s[key][k] = nil end
-    end
-  end
-  for _, key in ipairs({ "extraJunk", "extraIntent" }) do
-    local words = {}
-    for _, v in pairs(s[key] or {}) do
-      if type(v) == "string" then words[#words + 1] = v end
-    end
-    s[key] = words
-  end
-  local p = s.pos
-  if not (type(p) == "table" and type(p[1]) == "string" and type(p[2]) == "string"
-    and type(p[3]) == "number" and type(p[4]) == "number") then
-    s.pos = nil
-  end
-end
-
-local function LoadSaved()
-  MageMoneyMakerDB = TableOr(MageMoneyMakerDB)
-  local db = MageMoneyMakerDB
-  db.settings, db.stats = TableOr(db.settings), TableOr(db.stats)
-  Sanitize(db.settings)
-  local stats = db.stats
-  stats.total, stats.days = TableOr(stats.total), TableOr(stats.days)
-  FixCounters(stats.total)
-  for _, day in pairs(stats.days) do
-    if type(day) == "table" then FixCounters(day) end
-  end
-end
-
-function FP:Bucket(which)
-  local st = MageMoneyMakerDB.stats
-  if which == "session" then return self.session end
-  if which == "total" then return st.total end
-  local d = Today()
-  if type(st.days[d]) ~= "table" then st.days[d] = NewBucket() end
-  return st.days[d]
-end
-
-function FP:Add(field, amount)
-  amount = amount or 1
-  for _, b in ipairs({ self.session, self:Bucket("today"), self:Bucket("total") }) do
-    b[field] = (b[field] or 0) + amount
-  end
+ns.Stats.onChange = function()
   if ns.UI_Refresh then ns.UI_Refresh() end
 end
 
@@ -137,9 +41,9 @@ local function pad(w) return " " .. lower(w) .. " " end
 function FP:BuildLists()
   wipe(intentList); wipe(junkList)
   for _, w in ipairs(ns.Keywords.intent) do intentList[#intentList + 1] = pad(w) end
-  for _, w in ipairs(MageMoneyMakerDB.settings.extraIntent) do intentList[#intentList + 1] = pad(w) end
+  for _, w in ipairs(ns.Settings.db.extraIntent) do intentList[#intentList + 1] = pad(w) end
   for _, w in ipairs(ns.Keywords.junk) do junkList[#junkList + 1] = pad(w) end
-  for _, w in ipairs(MageMoneyMakerDB.settings.extraJunk) do junkList[#junkList + 1] = pad(w) end
+  for _, w in ipairs(ns.Settings.db.extraJunk) do junkList[#junkList + 1] = pad(w) end
   for _, d in ipairs(self.DEST) do
     d.pStrong, d.pWeak = {}, {}
     local words = ns.Keywords.dest[d.key]
@@ -191,7 +95,7 @@ local function CanInvite()
     if not (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then return false, "kein Leiter" end
     local n = GetNumGroupMembers()
     if not IsInRaid() and n >= 5 then
-      if MageMoneyMakerDB.settings.autoRaid and C_PartyInfo and C_PartyInfo.ConvertToRaid then
+      if ns.Settings.db.autoRaid and C_PartyInfo and C_PartyInfo.ConvertToRaid then
         C_PartyInfo.ConvertToRaid()
         return true
       end
@@ -203,7 +107,7 @@ local function CanInvite()
 end
 
 local function Debug(...)
-  if MageMoneyMakerDB.settings.debug then Print("|cffaaaaaa[debug]|r", ...) end
+  if ns.Settings.db.debug then Print("|cffaaaaaa[debug]|r", ...) end
 end
 
 local EVENT_CHANNEL = {
@@ -214,7 +118,7 @@ local EVENT_CHANNEL = {
 }
 
 local function OnChat(event, msg, sender)
-  local s = MageMoneyMakerDB.settings
+  local s = ns.Settings.db
   if not s.enabled or not s.channels[EVENT_CHANNEL[event]] then return end
   if IsSecret(msg) or IsSecret(sender) then return end
   if not msg or not sender or sender == "" then return end
@@ -280,14 +184,14 @@ local function ActiveNames(services)
   local t = {}
   for _, d in ipairs(FP.DEST) do
     if d.available and (d.service and true or false) == services and FP:IsDestActive(d) then
-      t[#t + 1] = MageMoneyMakerDB.settings.german and d.name or d.en
+      t[#t + 1] = ns.Settings.db.german and d.name or d.en
     end
   end
   return t
 end
 
 function FP:BuildAd()
-  local s = MageMoneyMakerDB.settings
+  local s = ns.Settings.db
   local de = s.german
   local parts = {}
   local portals = ActiveNames(false)
@@ -330,7 +234,7 @@ local function Fill(template, vars)
 end
 
 function FP:Offer(d)
-  local s = MageMoneyMakerDB.settings
+  local s = ns.Settings.db
   local de = s.german
   if d.service then
     local wp = self:PriceText(s.waterPrice)
@@ -349,7 +253,7 @@ local function Whisper(text, target)
 end
 
 function FP:WhisperPrice(target, d)
-  local s = MageMoneyMakerDB.settings
+  local s = ns.Settings.db
   Whisper(Fill(s.greetText, {
     name = Ambiguate(target, "none"),
     angebot = self:Offer(d),
@@ -360,7 +264,7 @@ end
 
 function FP:SayBye(target)
   if not target then return end
-  local s = MageMoneyMakerDB.settings
+  local s = ns.Settings.db
   if s.sendBye then Whisper(Fill(s.byeText, { name = Ambiguate(target, "none") }), target) end
 end
 
@@ -421,8 +325,8 @@ local function OnMoney()
     local paid = delta
     if buy.cost ~= math.huge and delta >= buy.cost then paid = buy.cost end
     delta = delta - paid
-    FP:Add("spent", paid)
-    FP:Add("runesBought", buy.qty)
+    ns.Stats:Add("spent", paid)
+    ns.Stats:Add("runesBought", buy.qty)
   end
 end
 
@@ -460,7 +364,7 @@ function FP:RefreshAvailability()
       portalSpells[d.portal] = d
     end
     if wasKnown == false and d.known and d.available then
-      local off = MageMoneyMakerDB.settings.dest[d.key] == false
+      local off = ns.Settings.db.dest[d.key] == false
       Print("Neu gelernt: " .. d.name
         .. (off and " – bleibt aus (von Hand ausgeschaltet)." or " – Einladungen dafür sind jetzt aktiv."))
     end
@@ -468,7 +372,7 @@ function FP:RefreshAvailability()
 end
 
 function FP:IsDestActive(d)
-  local v = MageMoneyMakerDB.settings.dest[d.key]
+  local v = ns.Settings.db.dest[d.key]
   if v == nil then return d.known and true or false end
   return v
 end
@@ -485,13 +389,8 @@ f:SetScript("OnEvent", function(_, event, ...)
 
   if event == "ADDON_LOADED" then
     if ... ~= ADDON then return end
-    LoadSaved()
-    CopyDefaults(DEFAULTS, MageMoneyMakerDB.settings)
-    if not MageMoneyMakerDB.settings.destAuto then
-      -- migration from 1.0.0: drop the old "everything on" values
-      wipe(MageMoneyMakerDB.settings.dest)
-      MageMoneyMakerDB.settings.destAuto = true
-    end
+    ns.Settings:Load()
+    ns.Stats:Load()
     FP:BuildLists()
 
   elseif event == "PLAYER_LOGIN" then
@@ -503,7 +402,7 @@ f:SetScript("OnEvent", function(_, event, ...)
     loggedIn = true
     if ns.UI_Create then ns.UI_Create() end
     Print("geladen. |cffffff00/mmm|r öffnet das Fenster. Scanner ist "
-      .. (MageMoneyMakerDB.settings.enabled and "|cff00ff00AN|r" or "|cffff0000AUS|r") .. ".")
+      .. (ns.Settings.db.enabled and "|cff00ff00AN|r" or "|cffff0000AUS|r") .. ".")
 
   elseif event == "SPELLS_CHANGED" then
     FP:RefreshAvailability()
@@ -521,8 +420,8 @@ f:SetScript("OnEvent", function(_, event, ...)
     if IsSecret(msg) then return end
     if msg == ERR_TRADE_COMPLETE then
       if tradeMoney > 0 then
-        FP:Add("income", tradeMoney)
-        FP:Add("trades", 1)
+        ns.Stats:Add("income", tradeMoney)
+        ns.Stats:Add("trades", 1)
         FP:SayBye(tradePartner)
       end
       tradeMoney = 0
@@ -536,11 +435,11 @@ f:SetScript("OnEvent", function(_, event, ...)
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
     local unit, _, spellID = ...
     if unit ~= "player" or IsSecret(spellID) then return end
-    if portalSpells[spellID] then FP:Add("portals", 1) end
+    if portalSpells[spellID] then ns.Stats:Add("portals", 1) end
 
   elseif event == "GROUP_ROSTER_UPDATE" then
     local n = IsInGroup() and GetNumGroupMembers() or 0
-    if loggedIn and n > lastGroupSize and MageMoneyMakerDB.settings.joinSound then
+    if loggedIn and n > lastGroupSize and ns.Settings.db.joinSound then
       PlaySound(SOUNDKIT and SOUNDKIT.READY_CHECK or 8960, "Master")
     end
     lastGroupSize = n
@@ -559,7 +458,7 @@ f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 C_Timer.NewTicker(300, function()
   local now = GetTime()
   for k, t in pairs(recent) do
-    if now - t > math.max(600, MageMoneyMakerDB.settings.cooldown) then recent[k] = nil end
+    if now - t > math.max(600, ns.Settings.db.cooldown) then recent[k] = nil end
   end
 end)
 
@@ -578,7 +477,7 @@ end
 SLASH_MAGEMONEYMAKER1 = "/mmm"
 SLASH_MAGEMONEYMAKER2 = "/magemoneymaker"
 SlashCmdList.MAGEMONEYMAKER = function(input)
-  local s = MageMoneyMakerDB.settings
+  local s = ns.Settings.db
   local cmd, rest = (input or ""):match("^%s*(%S*)%s*(.-)%s*$")
   cmd = lower(cmd or "")
 
@@ -603,9 +502,8 @@ SlashCmdList.MAGEMONEYMAKER = function(input)
       Print("Cooldown: ganze Zahl ab 0, z. B. /mmm cd 60")
     end
   elseif cmd == "reset" then
-    FP.session = NewBucket()
+    ns.Stats:ResetSession()
     Print("Sitzungsstatistik zurückgesetzt.")
-    if ns.UI_Refresh then ns.UI_Refresh() end
   elseif cmd == "werbung" then
     local m = FP:BuildAd(); Print("Vorschau: " .. (m or "–"))
   else

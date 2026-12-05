@@ -7,5 +7,7 @@
 
 Data\Destinations.lua
 Data\Keywords.lua
+Repository\Settings.lua
+Repository\Stats.lua
 Core.lua
 UI.lua
