@@ -1,5 +1,5 @@
 local AD = "WTS Portals to Orgrimmar, Undercity - 1g // Water - 20s per stack // Just whisper me, instant invite!"
-local AD_BUTTON = "Werbung im Handel posten"
+local AD_BUTTON = "Werbung posten"
 
 local function open(opts)
   local w = Wow.boot(opts)
@@ -20,11 +20,7 @@ local function click(w, text, button)
 end
 
 local function netProfit(w)
-  local texts = w:textsOf(w:frame("MageMoneyMakerFrame"))
-  for i, text in ipairs(texts) do
-    if text == "NETTOGEWINN" then return texts[i + 1] end
-  end
-  error("no net profit label")
+  return w:textsOf(w:byText("Netto"))[2]
 end
 
 local function shownTexts(w)
@@ -33,8 +29,9 @@ local function shownTexts(w)
   return shown
 end
 
-local function tileState(w, name)
-  return w:textsOf(w:byText(name))[2]
+local function tileState(w, short)
+  w:hover(w:byText(short))
+  return w:tooltip()[2]
 end
 
 local function lineWith(w, needle)
@@ -59,23 +56,41 @@ test("window opens and closes with /mmm", function()
 end)
 
 test("tiles exist for own faction and water", function()
-  local shown = shownTexts(open())
-  for _, name in ipairs({ "Orgrimmar", "Unterstadt", "Donnerfels", "Wasser" }) do
-    ok(shown[name], "missing tile " .. name)
+  local w = open()
+  for _, short in ipairs({ "Org", "UC", "TB", "Wasser" }) do
+    ok(w:byText(short), "missing tile " .. short)
   end
-  ok(not shown["Sturmwind"], "tile of the other faction")
+  for _, fs in ipairs(w.fontStrings) do
+    ok(fs._text ~= "SW", "tile of the other faction")
+  end
 end)
 
 test("tile states", function()
   local w = open()
-  eq(tileState(w, "Orgrimmar"), "An")
-  eq(tileState(w, "Donnerfels"), "Nicht erlernt")
-  click(w, "Orgrimmar")
+  eq(tileState(w, "Org"), "An")
+  eq(tileState(w, "TB"), "Nicht erlernt")
+  click(w, "Org")
   eq(w:db().settings.dest.ORG, false)
-  eq(tileState(w, "Orgrimmar"), "Aus · manuell")
-  click(w, "Orgrimmar", "RightButton")
+  eq(tileState(w, "Org"), "Aus · manuell")
+  click(w, "Org", "RightButton")
   eq(w:db().settings.dest.ORG, nil)
-  eq(tileState(w, "Orgrimmar"), "An")
+  eq(tileState(w, "Org"), "An")
+end)
+
+test("tile tooltip names the service and its clicks", function()
+  local w = open()
+  w:hover(w:byText("Org"))
+  eq(w:tooltip(), { "Portal: Orgrimmar", "An", "Linksklick: an oder aus.",
+    "Rechtsklick: automatisch (aktiv, sobald erlernt)." })
+  w:hover(w:byText("Wasser"))
+  eq(w:tooltip()[1], "Wasser verkaufen")
+end)
+
+test("a click updates the open tooltip", function()
+  local w = open()
+  w:hover(w:byText("Org"))
+  click(w, "Org")
+  eq(w:tooltip()[2], "Aus · manuell")
 end)
 
 test("status pill toggles the scanner", function()
@@ -168,6 +183,7 @@ end)
 
 test("footer shows version", function()
   local w = open({ version = "9.8.7" })
+  click(w, "Optionen")
   ok(shownTexts(w)["v9.8.7"], "missing version")
 end)
 
@@ -188,10 +204,10 @@ end)
 
 test("stats refresh while open", function()
   local w = open()
-  local income = w:byText("Einnahmen")
+  local income = w:byText("Einnahmen (0 Trades)")
   eq(w:textsOf(income)[2], "0g 0s 0c")
   paidTrade(w, 10000)
-  eq(w:textsOf(income)[2], "1g 0s 0c")
+  eq(w:textsOf(income), { "Einnahmen (1 Trades)", "1g 0s 0c" })
 end)
 
 test("legacy client builds the window", function()
@@ -199,7 +215,77 @@ test("legacy client builds the window", function()
   eq(w:frame("MageMoneyMakerFrame"):IsShown(), true)
   local meta = false
   for _, text in ipairs(w:allText()) do
-    if text:find("Runen gekauft", 1, true) then meta = true end
+    if text:find("Runen im Gepäck", 1, true) then meta = true end
   end
   ok(meta, "missing meta line")
+end)
+
+test("window is compact", function()
+  local w = open()
+  local f = w:frame("MageMoneyMakerFrame")
+  eq(f:GetWidth(), 270)
+  ok(f:GetHeight() > 0 and f:GetHeight() <= 480, "height " .. f:GetHeight())
+end)
+
+test("tabs switch pages", function()
+  local w = open()
+  local shown = function(t) return shownTexts(w)[t] end
+  ok(shown("Werbung posten")); ok(not shown("Größe"))
+  click(w, "Optionen"); ok(shown("Größe")); ok(not shown("Werbung posten"))
+  click(w, "Texte"); ok(shown("Platzhalter: {name} {angebot} {ziel} {preis}"))
+  ok(not shown("Größe"))
+  click(w, "Übersicht"); ok(shown("Werbung posten"))
+end)
+
+test("switching tabs saves a focused text field", function()
+  local w = open()
+  click(w, "Texte")
+  local greet = w:byText("Begrüßung")
+  greet._focus = true
+  greet:SetText("Hi there")
+  greet.ClearFocus = function(self) w:blur(self) end
+  click(w, "Optionen")
+  eq(greet:HasFocus(), false)
+  eq(w:db().settings.greetText, "Hi there")
+end)
+
+test("icon fallback text without spell texture", function()
+  local w = open({ api = "legacy" })
+  ok(shownTexts(w)["Org"], "fallback label not shown")
+  local m = open()
+  ok(not shownTexts(m)["Org"], "fallback shown despite texture")
+end)
+
+test("slider scales and saves", function()
+  local w = open()
+  local slider = w:byText("Größe")
+  slider._scripts.OnValueChanged(slider, 87, true)
+  eq(w:db().settings.scale, 85)
+  eq(w:frame("MageMoneyMakerFrame"):GetScale(), 0.85)
+  ok(w:byText("85 %"))
+  eq(slider:GetValue(), 85)
+  eq(w:db().settings.pos[1], "TOPLEFT")
+end)
+
+test("saved scale applies on load", function()
+  local w = Wow.boot({ db = { settings = { destAuto = true, scale = 115 } } })
+  eq(w:frame("MageMoneyMakerFrame"):GetScale(), 1.15)
+  eq(w:byText("Größe"):GetValue(), 115)
+  eq(w:db().settings.pos, nil)
+end)
+
+test("corner grip scales the window", function()
+  local w = open()
+  local f = w:frame("MageMoneyMakerFrame")
+  f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 100, 600)
+  w:drag(f.grip, 100 + 270 * 1.1)
+  eq(w:db().settings.scale, 110)
+end)
+
+test("group section in the window", function()
+  local w = open({ members = { "Bob" } })
+  local f = w:frame("MageMoneyMakerFrame")
+  ok(w:byText("Gruppe (1)", f))
+  w:join("Cid")
+  ok(w:byText("Gruppe (2)", f))
 end)

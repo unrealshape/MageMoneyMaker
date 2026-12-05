@@ -52,6 +52,8 @@ local ALLOWED = {
   Texture = set(REGION, "SetTexture SetVertexColor SetTexCoord SetDesaturated SetAlpha"),
   FontString = set(REGION, "SetFont SetTextColor SetJustifyH SetText GetText SetSpacing GetStringWidth SetWordWrap"),
   GameTooltip = set(REGION, "SetOwner AddLine"),
+  Slider = set(REGION, FRAME,
+    "SetOrientation SetMinMaxValues SetValueStep SetObeyStepOnDrag SetThumbTexture SetValue GetValue"),
 }
 
 local methods = {}
@@ -62,7 +64,8 @@ for _, name in ipairs({
   "StartMoving", "StopMovingOrSizing", "RegisterForClicks", "SetBackdrop", "SetBackdropColor",
   "SetBackdropBorderColor", "SetAutoFocus", "SetMaxLetters", "SetFont", "SetTextColor",
   "SetTextInsets", "SetJustifyH", "SetSpacing", "SetTexture", "SetVertexColor", "SetTexCoord",
-  "SetDesaturated", "SetAlpha", "SetWordWrap",
+  "SetDesaturated", "SetAlpha", "SetWordWrap", "SetOrientation", "SetMinMaxValues", "SetValueStep",
+  "SetObeyStepOnDrag", "SetThumbTexture",
 }) do
   methods[name] = nothing
 end
@@ -139,6 +142,12 @@ function methods.GetText(self) return self._text or "" end
 function methods.GetStringWidth(self) return #(self._text or "") * 6 end
 function methods.HasFocus(self) return self._focus or false end
 function methods.ClearFocus(self) self._focus = false end
+
+function methods.SetValue(self, value)
+  self._value = value
+  if self._scripts.OnValueChanged then self._scripts.OnValueChanged(self, value, false) end
+end
+function methods.GetValue(self) return self._value end
 
 function methods.SetOwner(self) self._lines = {} end
 function methods.AddLine(self, text) self._lines[#self._lines + 1] = text end
@@ -352,15 +361,19 @@ function Instance:session()
   local wasShown = window:IsShown()
   if not wasShown then self:slash("") end
   self:click(self:byText("Sitzung"))
-  local function tile(label) return self:textsOf(self:byText(label))[2] end
-  local result = {
-    income = parseCoins(tile("Einnahmen")),
-    spent = parseCoins(tile("Runenkosten")),
-    portals = tonumber(tile("Portale gewirkt")),
-  }
-  for _, text in ipairs(self:allText()) do
-    local trades, runes = text:match("^(%d+) bezahlte Trades.-(%d+) Runen gekauft")
-    if trades then result.trades, result.runesBought = tonumber(trades), tonumber(runes) end
+  local result = {}
+  local function value(fs) return self:textsOf(fs._parent)[2] end
+  for _, fs in ipairs(self.fontStrings) do
+    local text = fs._text or ""
+    local trades = text:match("^Einnahmen %((%d+) Trades%)$")
+    local runes = text:match("^Runen %((%d+) gekauft%)$")
+    if trades then
+      result.trades, result.income = tonumber(trades), parseCoins(value(fs))
+    elseif runes then
+      result.runesBought, result.spent = tonumber(runes), parseCoins(value(fs))
+    elseif text == "Portale gewirkt" then
+      result.portals = tonumber(value(fs))
+    end
   end
   if not wasShown then self:slash("") end
   return result

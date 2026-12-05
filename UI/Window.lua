@@ -1,17 +1,23 @@
 local _, ns = ...
 
 local Widgets = ns.Widgets
-local C, W, PAD, INNER = Widgets.C, Widgets.W, Widgets.PAD, Widgets.INNER
-local Flat, Text, Line, Section = Widgets.Flat, Widgets.Text, Widgets.Line, Widgets.Section
-local Tooltip, Chip, Field = Widgets.Tooltip, Widgets.Chip, Widgets.Field
-local FlowChips, StyleChip = Widgets.FlowChips, Widgets.StyleChip
+local C, W, PAD, INNER, WHITE = Widgets.C, Widgets.W, Widgets.PAD, Widgets.INNER, Widgets.WHITE
+local Flat, Text, Line = Widgets.Flat, Widgets.Text, Widgets.Line
+local Field, Check, StyleCheck = Widgets.Field, Widgets.Check, Widgets.StyleCheck
 
 local Window = {}
 ns.Window = Window
 
-local frame, statusPill, segButtons, netValue, metaText
-local kpi, tiles = {}, {}
-local period = "session"
+local HEAD_H, TABS_H, FOOT = 22, 20, 14
+local ICON_H, ICON_GAP, ROW_H = 32, 4, 16
+
+local TABS = { { "overview", "Übersicht" }, { "texts", "Texte" }, { "options", "Optionen" } }
+local PERIODS = { { "session", "Sitzung" }, { "today", "Heute" }, { "total", "Gesamt" } }
+local SHORT = { SW = "SW", IF = "IF", DARN = "Darn", ORG = "Org", UC = "UC", TB = "TB", WATER = "Wasser" }
+
+local frame, statusPill, groupPanel, slider, inventoryText
+local pages, tabs, periodButtons, icons, rows = {}, {}, {}, {}, {}
+local page, period = "overview", "session"
 
 local function CreateShell()
   local s = ns.Settings.db
@@ -23,6 +29,8 @@ local function CreateShell()
   frame:SetMovable(true)
   frame:EnableMouse(true)
   Flat(frame, C.bg)
+  -- saved offsets are measured in the scaled frame, so the scale comes first
+  frame:SetScale(s.scale / 100)
   if s.pos then
     frame:SetPoint(s.pos[1], UIParent, s.pos[2], s.pos[3], s.pos[4])
   else
@@ -32,248 +40,385 @@ local function CreateShell()
   frame:Hide()
 end
 
-local function CreateHeader(y)
+-- a flat button that is only text
+local function Link(parent, label, size, onClick)
+  local b = CreateFrame("Button", nil, parent)
+  b.text = Text(b, size, C.muted)
+  b.text:SetPoint("CENTER")
+  b.text:SetText(label)
+  b:SetScript("OnClick", onClick)
+  return b
+end
+
+local function CreateHeader()
   local s = ns.Settings.db
 
   -- header is the drag handle
   local head = CreateFrame("Frame", nil, frame)
-  head:SetPoint("TOPLEFT"); head:SetPoint("TOPRIGHT"); head:SetHeight(44)
+  head:SetPoint("TOPLEFT"); head:SetPoint("TOPRIGHT"); head:SetHeight(HEAD_H)
   head:EnableMouse(true)
   head:RegisterForDrag("LeftButton")
   head:SetScript("OnDragStart", function() frame:StartMoving() end)
   head:SetScript("OnDragStop", function()
     frame:StopMovingOrSizing()
-    local p, _, rp, x, py = frame:GetPoint()
-    s.pos = { p, rp, x, py }
+    local p, _, rp, x, y = frame:GetPoint()
+    s.pos = { p, rp, x, y }
   end)
 
-  local logo = head:CreateTexture(nil, "ARTWORK")
-  logo:SetSize(24, 24)
-  logo:SetPoint("LEFT", PAD, 0)
-  logo:SetTexture((C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(11417)) or 135744)
-  logo:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-
-  local title = Text(head, 14, C.text)
-  title:SetPoint("TOPLEFT", logo, "TOPRIGHT", 10, 1)
+  local title = Text(head, 12, C.text)
+  title:SetPoint("LEFT", PAD, 0)
   title:SetText("MoneyMaker")
-  local sub = Text(head, 10, C.muted)
-  sub:SetPoint("BOTTOMLEFT", logo, "BOTTOMRIGHT", 10, -1)
-  sub:SetText("Portale und Wasser")
 
-  local close = CreateFrame("Button", nil, head)
-  close:SetSize(20, 20)
-  close:SetPoint("RIGHT", -10, 0)
-  close.t = Text(close, 16, C.muted)
-  close.t:SetPoint("CENTER", 0, 1)
-  close.t:SetText("×")
-  close:SetScript("OnEnter", function(self) self.t:SetTextColor(unpack(C.text)) end)
-  close:SetScript("OnLeave", function(self) self.t:SetTextColor(unpack(C.muted)) end)
-  close:SetScript("OnClick", function() frame:Hide() end)
+  local close = Link(head, "×", 15, function() frame:Hide() end)
+  close:SetSize(18, 18)
+  close:SetPoint("RIGHT", -3, 0)
+  close:SetScript("OnEnter", function(self) self.text:SetTextColor(unpack(C.text)) end)
+  close:SetScript("OnLeave", function(self) self.text:SetTextColor(unpack(C.muted)) end)
 
   statusPill = Widgets.StatusPill(head)
-  statusPill:SetSize(84, 22)
-  statusPill:SetPoint("RIGHT", close, "LEFT", -8, 0)
+  statusPill:SetSize(66, 18)
+  statusPill:SetPoint("RIGHT", close, "LEFT", -4, 0)
+  -- tighter than on the bar, "Pausiert" has to fit
+  statusPill.dot:SetPoint("LEFT", 5, 0)
 
-  Line(frame, y - 44)
-  return y - 56
+  Line(frame, -HEAD_H)
 end
 
-local function CreatePeriodSwitch(y)
-  local seg = CreateFrame("Frame", nil, frame, "BackdropTemplate")
-  seg:SetSize(INNER, 24)
-  seg:SetPoint("TOPLEFT", PAD, y)
-  Flat(seg, C.panel)
-  segButtons = {}
-  local periods = { { "session", "Sitzung" }, { "today", "Heute" }, { "total", "Gesamt" } }
-  local segW = (INNER - 2) / #periods
-  for i, p in ipairs(periods) do
-    local b = CreateFrame("Button", nil, seg, "BackdropTemplate")
-    b:SetSize(segW - 2, 20)
-    b:SetPoint("TOPLEFT", 2 + (i - 1) * segW, -2)
-    b.text = Text(b, 11)
-    b.text:SetPoint("CENTER")
-    b.text:SetText(p[2])
-    b.key = p[1]
-    b:SetScript("OnClick", function() period = p[1]; Window.Refresh() end)
-    segButtons[i] = b
+local function ShowPage(key)
+  -- a hidden edit box must not keep the keyboard
+  for _, e in ipairs(Widgets.fields) do
+    if e:HasFocus() then e:ClearFocus() end
   end
-  return y - 40
+  page = key
+  Window.Refresh()
 end
 
-local function CreateMetrics(y)
-  local netLabel = Text(frame, 10, C.muted)
-  netLabel:SetPoint("TOPLEFT", PAD, y)
-  netLabel:SetText("NETTOGEWINN")
-  netValue = Text(frame, 22, C.text)
-  netValue:SetPoint("TOPLEFT", PAD, y - 14)
-
-  y = y - 52
-  local kW = (INNER - 12) / 3
-  local kpis = {
-    { "income", "Einnahmen" },
-    { "spent",  "Runenkosten" },
-    { "portals", "Portale gewirkt" },
-  }
-  for i, k in ipairs(kpis) do
-    local t = CreateFrame("Frame", nil, frame, "BackdropTemplate")
-    t:SetSize(kW, 46)
-    t:SetPoint("TOPLEFT", PAD + (i - 1) * (kW + 6), y)
-    Flat(t, C.panel)
-    local l = Text(t, 10, C.muted)
-    l:SetPoint("TOPLEFT", 10, -8)
-    l:SetText(k[2])
-    t.value = Text(t, 13, C.text)
-    t.value:SetPoint("BOTTOMLEFT", 10, 8)
-    t.key = k[1]
-    kpi[i] = t
+local function CreateTabs()
+  local width = INNER / #TABS
+  for i, t in ipairs(TABS) do
+    local b = Link(frame, t[2], 11, function() ShowPage(t[1]) end)
+    b:SetSize(width, TABS_H)
+    b:SetPoint("TOPLEFT", PAD + (i - 1) * width, -HEAD_H)
+    b.line = b:CreateTexture(nil, "OVERLAY")
+    b.line:SetTexture(WHITE)
+    b.line:SetVertexColor(unpack(C.accent))
+    b.line:SetHeight(2)
+    b.line:SetPoint("BOTTOMLEFT", 8, 0)
+    b.line:SetPoint("BOTTOMRIGHT", -8, 0)
+    b.key = t[1]
+    tabs[i] = b
   end
-
-  y = y - 56
-  metaText = Text(frame, 10, C.muted)
-  metaText:SetPoint("TOPLEFT", PAD, y)
-  metaText:SetWidth(INNER)
-  metaText:SetJustifyH("LEFT")
-  return y - 24
+  Line(frame, -(HEAD_H + TABS_H))
 end
 
-local function CreateServices(y)
+local function ShowIconTooltip(b)
+  local d = b.dest
+  local active = ns.Availability:IsActive(d)
+  local state
+  if not ns.Availability.known[d.key] then
+    state = "Nicht erlernt"
+  elseif ns.Settings.db.dest[d.key] ~= nil then
+    state = active and "An · manuell" or "Aus · manuell"
+  else
+    state = active and "An" or "Aus"
+  end
+  GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+  GameTooltip:AddLine(d.service and "Wasser verkaufen" or ("Portal: " .. d.name), 1, 1, 1)
+  GameTooltip:AddLine(state, 0.96, 0.76, 0.32)
+  GameTooltip:AddLine("Linksklick: an oder aus.", 0.7, 0.7, 0.72, true)
+  GameTooltip:AddLine("Rechtsklick: automatisch (aktiv, sobald erlernt).", 0.7, 0.7, 0.72, true)
+  GameTooltip:Show()
+end
+
+local function CreateIcon(parent, d, width)
   local s = ns.Settings.db
-  y = Section(frame, "Einladen für", y)
-  local cols, gap = 4, 6
-  local tW = (INNER - (cols - 1) * gap) / cols
-  local n = 0
-  for _, d in ipairs(ns.Destinations.list) do
-    if ns.Availability.available[d.key] then
-      local b = CreateFrame("Button", nil, frame, "BackdropTemplate")
-      b:SetSize(tW, 64)
-      b:SetPoint("TOPLEFT", PAD + (n % cols) * (tW + gap), y - math.floor(n / cols) * (64 + gap))
-      b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-      b.icon = b:CreateTexture(nil, "ARTWORK")
-      b.icon:SetSize(28, 28)
-      b.icon:SetPoint("TOP", 0, -9)
-      b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-      local spell = d.portal or d.spells[#d.spells]
-      b.icon:SetTexture((C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(spell)) or 134400)
-      b.name = Text(b, 10, C.text, "CENTER")
-      b.name:SetPoint("TOP", b.icon, "BOTTOM", 0, -5)
-      b.name:SetWidth(tW - 6)
-      b.name:SetText(d.service and "Wasser" or d.name)
-      b.state = Text(b, 9, C.muted, "CENTER")
-      b.state:SetPoint("TOP", b.name, "BOTTOM", 0, -1)
-      b.dest = d
-      b.hoverBg = true
-      b:SetScript("OnClick", function(_, button)
-        if button == "RightButton" then
-          s.dest[d.key] = nil
-        else
-          s.dest[d.key] = not ns.Availability:IsActive(d)
-        end
-        Window.Refresh()
-      end)
-      Tooltip(b, d.service and "Wasser verkaufen" or ("Portal: " .. d.name),
-        "Linksklick: an oder aus.", "Rechtsklick: automatisch (aktiv, sobald erlernt).")
-      tiles[#tiles + 1] = b
-      n = n + 1
+  local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+  b:SetSize(width, ICON_H)
+  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  b.dest = d
+
+  local spellTexture = (C_Spell and C_Spell.GetSpellTexture) or GetSpellTexture
+  local texture = spellTexture and spellTexture(d.portal or d.spells[#d.spells])
+  b.icon = b:CreateTexture(nil, "ARTWORK")
+  b.icon:SetSize(ICON_H - 6, ICON_H - 6)
+  b.icon:SetPoint("CENTER")
+  b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  b.short = Text(b, 11, C.text, "CENTER")
+  b.short:SetPoint("CENTER")
+  b.short:SetText(SHORT[d.key])
+  if texture then
+    b.icon:SetTexture(texture)
+    b.short:Hide()
+  end
+
+  b:SetScript("OnClick", function(self, button)
+    if button == "RightButton" then
+      s.dest[d.key] = nil
+    else
+      s.dest[d.key] = not ns.Availability:IsActive(d)
     end
-  end
-  return y - math.ceil(n / cols) * (64 + gap) - 14
+    Window.Refresh()
+    -- the state is only readable in the tooltip, which is still open
+    ShowIconTooltip(self)
+  end)
+  b:SetScript("OnEnter", ShowIconTooltip)
+  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  return b
 end
 
-local function CreatePricesAndTexts(y)
+local function CreateIconRow(parent)
+  local available = {}
+  for _, d in ipairs(ns.Destinations.list) do
+    if ns.Availability.available[d.key] then available[#available + 1] = d end
+  end
+  local n = #available
+  local width = (INNER - (n - 1) * ICON_GAP) / n
+  for i, d in ipairs(available) do
+    local b = CreateIcon(parent, d, width)
+    b:SetPoint("TOPLEFT", (i - 1) * (width + ICON_GAP), 0)
+    icons[i] = b
+  end
+end
+
+local function CreatePeriodSwitch(parent, y)
+  for i, p in ipairs(PERIODS) do
+    local b = Link(parent, p[2], 11, function() period = p[1]; Window.Refresh() end)
+    b:SetSize(52, ROW_H)
+    b:SetPoint("TOPLEFT", (i - 1) * 56, y)
+    b.key = p[1]
+    periodButtons[i] = b
+  end
+end
+
+local function CreateStatRow(parent, y, striped)
+  local row = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+  row:SetSize(INNER, ROW_H)
+  row:SetPoint("TOPLEFT", 0, y)
+  if striped then Flat(row, C.panel, C.panel) end
+  row.label = Text(row, 11, C.text, "LEFT")
+  row.label:SetPoint("LEFT", 4, 0)
+  row.value = Text(row, 11, C.text, "RIGHT")
+  row.value:SetPoint("RIGHT", -4, 0)
+  return row
+end
+
+local function CreateOverview(parent)
+  CreateIconRow(parent)
+  local y = -(ICON_H + 6)
+  CreatePeriodSwitch(parent, y)
+  y = y - ROW_H - 4
+
+  for i, key in ipairs({ "income", "spent", "portals", "net" }) do
+    rows[key] = CreateStatRow(parent, y, i % 2 == 1)
+    y = y - ROW_H
+  end
+  Line(rows.net, 0)
+  rows.portals.label:SetText("Portale gewirkt")
+  rows.net.label:SetText("Netto")
+
+  y = y - 4
+  inventoryText = Text(parent, 10, C.muted, "LEFT")
+  inventoryText:SetPoint("TOPLEFT", 4, y)
+  y = y - 20
+
+  groupPanel = ns.GroupPanel.Create(parent, INNER, "Gruppe verlassen")
+  groupPanel:SetPoint("TOPLEFT", 0, y)
+  y = y - ns.GroupPanel.HEIGHT - 6
+
+  local post = Widgets.AdButton(parent, "Werbung posten")
+  post:SetSize(INNER, 22)
+  post:SetPoint("TOPLEFT", 0, y)
+  return -y + 22
+end
+
+local function CreateTexts(parent)
   local s = ns.Settings.db
-  y = Section(frame, "Preise und Texte", y)
-  local half = (INNER - 6) / 2
-  Field(frame, half, "Portal", function() return s.portalPrice end, function(v) s.portalPrice = v end,
-    "Preis pro Portal. Eine reine Zahl wird als Gold gelesen, z. B. 1 = 1g. Auch 1g 50s ist möglich.")
-    :SetPoint("TOPLEFT", PAD, y)
-  Field(frame, half, "Wasser / Stack", function() return s.waterPrice end, function(v) s.waterPrice = v end,
-    "Preis pro Stack Wasser. Eine reine Zahl wird als Gold gelesen.")
-    :SetPoint("TOPLEFT", PAD + half + 6, y)
-  y = y - 32
   local placeholders = "Platzhalter: {name} = Käufer, {angebot} = z. B. \"Portal to Orgrimmar: 1g\", {ziel}, {preis}."
-  Field(frame, INNER, "Begrüßung", function() return s.greetText end, function(v) s.greetText = v end,
-    "Wird beim Einladen an den Käufer geflüstert. " .. placeholders):SetPoint("TOPLEFT", PAD, y)
-  y = y - 32
-  Field(frame, INNER, "Abschied", function() return s.byeText end, function(v) s.byeText = v end,
-    "Wird nach einem bezahlten Handel geflüstert. Platzhalter: {name}."):SetPoint("TOPLEFT", PAD, y)
-  y = y - 34
-
-  local post = Widgets.AdButton(frame, "Werbung im Handel posten")
-  post:SetSize(INNER, 28)
-  post:SetPoint("TOPLEFT", PAD, y)
-  return y - 28 - 20
-end
-
-local function CreateSources(y)
-  local s = ns.Settings.db
-  y = Section(frame, "Chat-Quellen", y)
-  local srcList = {}
-  for _, ch in ipairs({
-    { "CHANNEL", "Handel und Kanäle" }, { "SAY", "Sagen" }, { "YELL", "Schreien" }, { "WHISPER", "Flüstern" },
-  }) do
-    srcList[#srcList + 1] = Chip(frame, ch[2],
-      function() return s.channels[ch[1]] end,
-      function(v) s.channels[ch[1]] = v end)
-  end
-  return FlowChips(frame, srcList, y) - 8
-end
-
-local function CreateOptions(y)
-  local s = ns.Settings.db
-  y = Section(frame, "Optionen", y)
-  local optList = {
-    Chip(frame, "Flüstern: Stadtname reicht", function() return s.whisperLoose end, function(v) s.whisperLoose = v end,
-      "Bei Flüsternachrichten genügt der Stadtname, ein Kaufwort wie WTB ist nicht nötig."),
-    Chip(frame, "Begrüßung flüstern", function() return s.whisperPrice end, function(v) s.whisperPrice = v end,
-      "Flüstert beim Einladen die Begrüßung mit Preis."),
-    Chip(frame, "Abschied flüstern", function() return s.sendBye end, function(v) s.sendBye = v end,
-      "Flüstert nach einem bezahlten Handel den Abschiedstext."),
-    Chip(frame, "Deutsch", function() return s.german end, function(v) s.german = v end,
-      "Werbung und {angebot} auf Deutsch statt Englisch. Deine eigenen Texte bleiben, wie du sie schreibst."),
-    Chip(frame, "Ton bei Beitritt", function() return s.joinSound end, function(v) s.joinSound = v end),
-    Chip(frame, "Auto-Schlachtzug", function() return s.autoRaid end, function(v) s.autoRaid = v end,
-      "Wandelt die Gruppe in einen Schlachtzug um, sobald sie voll ist."),
-    Chip(frame, "Mini-Leiste", function() return s.barShown end, function(v) s.barShown = v end,
-      "Kleine, verschiebbare Leiste mit Status, Werbung und Fenster. Auch per /mmm leiste."),
+  local fields = {
+    { "Portal", "portalPrice",
+      "Preis pro Portal. Eine reine Zahl wird als Gold gelesen, z. B. 1 = 1g. Auch 1g 50s ist möglich." },
+    { "Wasser / Stack", "waterPrice", "Preis pro Stack Wasser. Eine reine Zahl wird als Gold gelesen." },
+    { "Begrüßung", "greetText", "Wird beim Einladen an den Käufer geflüstert. " .. placeholders },
+    { "Abschied", "byeText", "Wird nach einem bezahlten Handel geflüstert. Platzhalter: {name}." },
   }
-  return FlowChips(frame, optList, y) - 6
+  local y = 0
+  for _, f in ipairs(fields) do
+    local key = f[2]
+    Field(parent, INNER, f[1], function() return s[key] end, function(v) s[key] = v end, f[3])
+      :SetPoint("TOPLEFT", 0, y)
+    y = y - 30
+  end
+  local hint = Text(parent, 10, C.muted, "LEFT")
+  hint:SetPoint("TOPLEFT", 0, y - 2)
+  hint:SetWidth(INNER)
+  hint:SetText("Platzhalter: {name} {angebot} {ziel} {preis}")
+  return -y + 16
 end
 
-local function CreateFooter(y)
-  Line(frame, y)
-  local reset = CreateFrame("Button", nil, frame)
-  reset:SetSize(120, 26)
-  reset:SetPoint("TOPLEFT", PAD - 2, y - 4)
-  reset.t = Text(reset, 10, C.muted, "LEFT")
-  reset.t:SetPoint("LEFT", 2, 0)
-  reset.t:SetText("Sitzung zurücksetzen")
-  reset:SetScript("OnEnter", function(self) self.t:SetTextColor(unpack(C.text)) end)
-  reset:SetScript("OnLeave", function(self) self.t:SetTextColor(unpack(C.muted)) end)
-  reset:SetScript("OnClick", function() ns.Commands:Run("reset") end)
+local function Heading(parent, label, y)
+  local t = Text(parent, 10, C.muted)
+  t:SetPoint("TOPLEFT", 0, y)
+  t:SetText(label)
+  return y - 14
+end
 
-  local ver = Text(frame, 10, C.muted, "RIGHT")
-  ver:SetPoint("TOPRIGHT", -PAD, y - 12)
+-- two columns, filled row by row
+local function PlaceChecks(parent, y, list)
+  for i, c in ipairs(list) do
+    local label, get, set, tip = c[1], c[2], c[3], c[4]
+    local check = Check(parent, label, get, set, tip)
+    check:SetPoint("TOPLEFT", ((i - 1) % 2) * (check:GetWidth() + 8), y - math.floor((i - 1) / 2) * 20)
+  end
+  return y - math.ceil(#list / 2) * 20
+end
+
+local function Option(label, key, tip)
+  local s = ns.Settings.db
+  return { label, function() return s[key] end, function(v) s[key] = v end, tip }
+end
+
+local function Source(label, channel)
+  local s = ns.Settings.db
+  return { label, function() return s.channels[channel] end, function(v) s.channels[channel] = v end }
+end
+
+local function CreateSlider(parent, y)
+  local settings = ns.Settings
+  slider = CreateFrame("Slider", nil, parent, "BackdropTemplate")
+  slider:SetSize(INNER - 84, 12)
+  slider:SetPoint("TOPLEFT", 40, y)
+  Flat(slider, C.panel)
+  slider:SetOrientation("HORIZONTAL")
+  slider:SetMinMaxValues(settings.SCALE_MIN, settings.SCALE_MAX)
+  slider:SetValueStep(settings.SCALE_STEP)
+  slider:SetObeyStepOnDrag(true)
+  local thumb = slider:CreateTexture(nil, "OVERLAY")
+  thumb:SetTexture(WHITE)
+  thumb:SetVertexColor(unpack(C.accent))
+  thumb:SetSize(8, 12)
+  slider:SetThumbTexture(thumb)
+  slider.label = Text(slider, 11, C.muted)
+  slider.label:SetPoint("RIGHT", slider, "LEFT", -8, 0)
+  slider.label:SetText("Größe")
+  slider.value = Text(slider, 11, C.muted)
+  slider.value:SetPoint("LEFT", slider, "RIGHT", 8, 0)
+  slider:SetScript("OnValueChanged", function(_, value, userInput)
+    if userInput then Window.SetScale(settings.SnapScale(value)) end
+  end)
+end
+
+local function CreateOptions(parent)
+  local y = Heading(parent, "Chat lesen", 0)
+  y = PlaceChecks(parent, y, {
+    Source("Handel", "CHANNEL"), Source("Sagen", "SAY"), Source("Schreien", "YELL"), Source("Flüstern", "WHISPER"),
+  })
+
+  y = Heading(parent, "Verhalten", y - 8)
+  y = PlaceChecks(parent, y, {
+    Option("Begrüßung flüstern", "whisperPrice", "Flüstert beim Einladen die Begrüßung mit Preis."),
+    Option("Abschied flüstern", "sendBye", "Flüstert nach einem bezahlten Handel den Abschiedstext."),
+    Option("Nur Stadtname", "whisperLoose",
+      "Bei Flüsternachrichten genügt der Stadtname, ein Kaufwort wie WTB ist nicht nötig."),
+    Option("Deutsch", "german",
+      "Werbung und {angebot} auf Deutsch statt Englisch. Deine eigenen Texte bleiben, wie du sie schreibst."),
+    Option("Beitrittston", "joinSound"),
+    Option("Auto-Raid", "autoRaid", "Wandelt die Gruppe in einen Schlachtzug um, sobald sie voll ist."),
+    Option("Mini-Leiste", "barShown",
+      "Kleine, verschiebbare Leiste mit Status, Werbung und Fenster. Auch per /mmm leiste."),
+  })
+
+  y = y - 10
+  CreateSlider(parent, y)
+  y = y - 24
+
+  local reset = Link(parent, "Sitzung zurücksetzen", 10, function() ns.Commands:Run("reset") end)
+  reset:SetSize(110, 18)
+  reset:SetPoint("TOPLEFT", 0, y)
+  reset:SetScript("OnEnter", function(self) self.text:SetTextColor(unpack(C.text)) end)
+  reset:SetScript("OnLeave", function(self) self.text:SetTextColor(unpack(C.muted)) end)
+
+  local version = Text(parent, 10, C.muted, "RIGHT")
+  version:SetPoint("TOPRIGHT", 0, y - 4)
   local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-  ver:SetText("v" .. (getMeta and getMeta("MageMoneyMaker", "Version") or ""))
-  return y
+  version:SetText("v" .. (getMeta and getMeta("MageMoneyMaker", "Version") or ""))
+  return -y + 18
+end
+
+local function SyncSlider(percent)
+  slider:SetValue(percent)
+  slider.value:SetText(percent .. " %")
 end
 
 function Window.Create()
   if frame then return end
   CreateShell()
+  CreateHeader()
+  CreateTabs()
 
-  local y = CreateHeader(0)
-  y = CreatePeriodSwitch(y)
-  y = CreateMetrics(y)
-  y = CreateServices(y)
-  y = CreatePricesAndTexts(y)
-  y = CreateSources(y)
-  y = CreateOptions(y)
-  y = CreateFooter(y)
+  local top = HEAD_H + TABS_H + PAD
+  local tallest = 0
+  local builders = { overview = CreateOverview, texts = CreateTexts, options = CreateOptions }
+  for _, t in ipairs(TABS) do
+    local p = CreateFrame("Frame", nil, frame)
+    p:SetPoint("TOPLEFT", PAD, -top)
+    local height = builders[t[1]](p)
+    p:SetSize(INNER, height)
+    tallest = math.max(tallest, height)
+    pages[t[1]] = p
+  end
+  frame:SetHeight(top + tallest + FOOT)
 
-  frame:SetHeight(-y + 30)
+  ns.Scaling.Grip(frame, W, Window.SetScale, Window.SetScale)
   frame:SetScript("OnShow", Window.Refresh)
+  SyncSlider(ns.Settings.db.scale)
   Window.Refresh()
+end
+
+function Window.SetScale(percent)
+  local s = ns.Settings.db
+  s.scale = percent
+  local pos = ns.Scaling.Apply(frame, percent)
+  if pos then s.pos = pos end
+  SyncSlider(percent)
+end
+
+local function RefreshOverview()
+  local Money = ns.Messages.Money
+
+  for _, b in ipairs(icons) do
+    local active = ns.Availability:IsActive(b.dest)
+    if active then
+      Flat(b, C.accentBg, C.accent)
+    else
+      Flat(b, C.panel, C.border)
+    end
+    b.icon:SetDesaturated(not active)
+    b.icon:SetAlpha(active and 1 or 0.45)
+    b.short:SetTextColor(unpack(active and C.text or C.muted))
+  end
+
+  for _, b in ipairs(periodButtons) do
+    b.text:SetTextColor(unpack(b.key == period and C.accent or C.muted))
+  end
+
+  local bucket = ns.Stats:Bucket(period)
+  local income, spent = bucket.income or 0, bucket.spent or 0
+  local net = income - spent
+  rows.income.label:SetText(string.format("Einnahmen (%d Trades)", bucket.trades or 0))
+  rows.income.value:SetText(Money(income))
+  rows.income.value:SetTextColor(unpack(C.accent))
+  rows.spent.label:SetText(string.format("Runen (%d gekauft)", bucket.runesBought or 0))
+  rows.spent.value:SetText(Money(spent))
+  rows.portals.value:SetText(tostring(bucket.portals or 0))
+  rows.net.value:SetText(Money(net))
+  rows.net.value:SetTextColor(unpack(net < 0 and C.red or C.accent))
+
+  local count = (C_Item and C_Item.GetItemCount) or GetItemCount
+  local runes = ns.Destinations.runes
+  inventoryText:SetText(string.format("Runen im Gepäck: %d Portal, %d Teleport",
+    count(runes.portal) or 0, count(runes.teleport) or 0))
+
+  groupPanel:Refresh()
 end
 
 function Window.Refresh()
@@ -281,61 +426,19 @@ function Window.Refresh()
   local s = ns.Settings.db
 
   Widgets.StyleStatus(statusPill, s.enabled)
-
-  for _, b in ipairs(segButtons) do
-    if b.key == period then
-      Flat(b, C.hover, C.border)
-      b.text:SetTextColor(unpack(C.text))
-    else
-      Flat(b, C.panel, C.panel)
-      b.text:SetTextColor(unpack(C.muted))
-    end
+  for _, b in ipairs(tabs) do
+    local selected = b.key == page
+    b.text:SetTextColor(unpack(selected and C.text or C.muted))
+    b.line:SetShown(selected)
+    pages[b.key]:SetShown(selected)
   end
 
-  local bk = ns.Stats:Bucket(period)
-  local net = (bk.income or 0) - (bk.spent or 0)
-  netValue:SetText(ns.Messages.Money(net))
-  netValue:SetTextColor(unpack(net < 0 and C.red or C.text))
-
-  for _, t in ipairs(kpi) do
-    local v = bk[t.key] or 0
-    t.value:SetText(t.key == "portals" and tostring(v) or ns.Messages.Money(v))
-  end
-
-  local count = (C_Item and C_Item.GetItemCount) or GetItemCount
-  metaText:SetText(string.format("%d bezahlte Trades  ·  %d Runen gekauft  ·  Im Inventar: %d Portal-, %d Teleport-Runen",
-    bk.trades or 0, bk.runesBought or 0, count(ns.Destinations.runes.portal) or 0, count(ns.Destinations.runes.teleport) or 0))
-
-  for _, b in ipairs(tiles) do
-    local d = b.dest
-    local active = ns.Availability:IsActive(d)
-    local manual = s.dest[d.key] ~= nil
-    if active then
-      Flat(b, C.accentBg, C.accent)
-      b.icon:SetDesaturated(false)
-      b.icon:SetAlpha(1)
-      b.name:SetTextColor(unpack(C.text))
-    else
-      Flat(b, C.panel, C.border)
-      b.icon:SetDesaturated(true)
-      b.icon:SetAlpha(0.45)
-      b.name:SetTextColor(unpack(C.muted))
-    end
-    local state
-    if not ns.Availability.known[d.key] then
-      state = "Nicht erlernt"
-    elseif manual then
-      state = active and "An · manuell" or "Aus · manuell"
-    else
-      state = active and "An" or "Aus"
-    end
-    b.state:SetText(state)
-  end
-
-  for _, c in ipairs(Widgets.chips) do StyleChip(c, c.get()) end
+  RefreshOverview()
+  for _, c in ipairs(Widgets.checks) do StyleCheck(c, c.get()) end
   for _, e in ipairs(Widgets.fields) do
     if not e:HasFocus() then e:SetText(e.get() or "") end
   end
+  SyncSlider(s.scale)
 end
 
 function Window.Toggle()

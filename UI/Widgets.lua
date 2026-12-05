@@ -18,7 +18,7 @@ local C = {
 }
 local WARN = { 0.35, 0.13, 0.11, 1 }
 
-local Widgets = { C = C, W = W, PAD = PAD, INNER = INNER, WHITE = WHITE, chips = {}, checks = {}, fields = {} }
+local Widgets = { C = C, W = W, PAD = PAD, INNER = INNER, WHITE = WHITE, checks = {}, fields = {} }
 ns.Widgets = Widgets
 
 local function Changed()
@@ -49,14 +49,6 @@ local function Line(parent, y)
   t:SetPoint("TOPRIGHT", 0, y)
 end
 
-local function Section(parent, label, y)
-  local t = Text(parent, 10, C.muted)
-  t:SetPoint("TOPLEFT", PAD, y)
-  t:SetText(label:upper())
-  t:SetSpacing(2)
-  return y - 18
-end
-
 local function Tooltip(owner, title, ...)
   local lines = { ... }
   owner:SetScript("OnEnter", function(self)
@@ -70,19 +62,6 @@ local function Tooltip(owner, title, ...)
     GameTooltip:Hide()
     if self.hoverBg then Changed() end
   end)
-end
-
-local function Chip(parent, label, get, set, tip)
-  local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
-  b.text = Text(b, 11)
-  b.text:SetPoint("CENTER")
-  b.text:SetText(label)
-  b:SetSize(math.ceil(b.text:GetStringWidth()) + 22, 22)
-  b.get = get
-  b:SetScript("OnClick", function() set(not get()); Changed() end)
-  if tip then Tooltip(b, label, tip) end
-  Widgets.chips[#Widgets.chips + 1] = b
-  return b
 end
 
 local function Field(parent, w, label, get, set, tip)
@@ -117,27 +96,6 @@ local function Field(parent, w, label, get, set, tip)
   end
   Widgets.fields[#Widgets.fields + 1] = e
   return e
-end
-
-local function FlowChips(parent, list, y)
-  local x = PAD
-  for _, b in ipairs(list) do
-    local w = b:GetWidth()
-    if x + w > W - PAD then x = PAD; y = y - 28 end
-    b:SetPoint("TOPLEFT", x, y)
-    x = x + w + 6
-  end
-  return y - 28
-end
-
-local function StyleChip(b, on)
-  if on then
-    Flat(b, C.accentBg, C.accent)
-    b.text:SetTextColor(unpack(C.accent))
-  else
-    Flat(b, C.panel, C.border)
-    b.text:SetTextColor(unpack(C.muted))
-  end
 end
 
 local function StatusPill(parent)
@@ -246,9 +204,8 @@ local function Check(parent, label, get, set, tip)
   return b
 end
 
-Widgets.Flat, Widgets.Text, Widgets.Line, Widgets.Section = Flat, Text, Line, Section
+Widgets.Flat, Widgets.Text, Widgets.Line = Flat, Text, Line
 Widgets.StatusPill, Widgets.StyleStatus, Widgets.AdButton = StatusPill, StyleStatus, AdButton
-Widgets.Tooltip, Widgets.Chip, Widgets.Field = Tooltip, Chip, Field
-Widgets.FlowChips, Widgets.StyleChip = FlowChips, StyleChip
+Widgets.Tooltip, Widgets.Field = Tooltip, Field
 Widgets.Button, Widgets.StyleButton = Button, StyleButton
 Widgets.Check, Widgets.StyleCheck = Check, StyleCheck

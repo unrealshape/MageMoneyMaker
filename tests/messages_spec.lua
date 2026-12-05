@@ -107,7 +107,7 @@ end)
 test("a long advert is clipped to 255 bytes", function()
   local w = Wow.boot()
   w:db().settings.portalPrice = string.rep("9", 240) .. "x"
-  w:click(w:byText("Werbung im Handel posten"))
+  w:click(w:byText("Werbung posten"))
   eq(#w.sent, 1)
   ok(#w.sent[1][1] <= 255, "advert too long")
 end)
