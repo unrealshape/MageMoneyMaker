@@ -114,4 +114,4 @@ The tests need LuaJIT or Lua 5.1 and nothing else. They have been run with LuaJI
 
 ## License
 
-MIT, see `LICENSE`.
+All Rights Reserved. You may use the addon in game for your personal use. Redistribution, re-uploading, modification for distribution and sale need written permission. See `LICENSE`.
