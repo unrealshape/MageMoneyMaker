@@ -3,15 +3,28 @@ local _, ns = ...
 local Messages = {}
 ns.Messages = Messages
 
-local format = string.format
+local format, gsub = string.format, string.gsub
 local SendChat = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
 
 function Messages.Print(...)
   print("|cff66ccffMoneyMaker|r:", ...)
 end
 
+local function Escape(v)
+  if type(v) == "string" then return (gsub(v, "|", "||")) end
+  return v
+end
+
+-- recursion instead of a table: a debug line allocates no table per chat message
+local function EscapeAll(n, v, ...)
+  if n == 0 then return end
+  return Escape(v), EscapeAll(n - 1, ...)
+end
+
+-- debug lines repeat foreign chat text, which must not bring its own colour or link codes
 function Messages.Debug(...)
-  if ns.Settings.db.debug then Messages.Print("|cffaaaaaa[debug]|r", ...) end
+  if not ns.Settings.db.debug then return end
+  Messages.Print("|cffaaaaaa[debug]|r", EscapeAll(select("#", ...), ...))
 end
 
 function Messages.Money(c)
@@ -75,10 +88,13 @@ function Messages:BuildAd()
     .. (de and " // Flüstere 'inv' für sofortige Einladung!" or " // Whisper 'inv' for instant invite!")
 end
 
+-- outside a city the trade channel keeps a valid looking id but has no name
+local TRADE_CHANNELS = { "Trade - City", "Handel - Stadt", "Trade", "Handel" }
+
 local function FindChannel()
-  for _, name in ipairs({ "Trade", "Handel", "Trade - City", "Handel - Stadt" }) do
-    local id = GetChannelName(name)
-    if id and id > 0 then return id end
+  for _, channel in ipairs(TRADE_CHANNELS) do
+    local id, name = GetChannelName(channel)
+    if id and id > 0 and name ~= nil then return id end
   end
 end
 

@@ -121,6 +121,36 @@ test("a failed whisper is reported in debug mode", function()
   has(w.printed[#w.printed], "Flüstern fehlgeschlagen")
 end)
 
+local function postAd(channels)
+  local w = Wow.boot({ channels = channels })
+  w:click(w:byText("Werbung posten"))
+  return w
+end
+
+test("the advert prefers the city trade channel", function()
+  eq(postAd({ Trade = 2, ["Trade - City"] = 5 }).sent[1][4], 5)
+  eq(postAd({ Handel = 3, ["Handel - Stadt"] = 4 }).sent[1][4], 4)
+  eq(postAd({ Handel = 3 }).sent[1][4], 3)
+end)
+
+test("a trade channel id without a name is not used", function()
+  local w = postAd({ ["Trade - City"] = { id = 5 }, Trade = { id = 2 } })
+  eq(w.sent[1][2], "YELL")
+  has(w.printed[#w.printed], "Kein Handelschannel gefunden")
+  w = postAd({ ["Trade - City"] = { id = 5 }, Handel = 3 })
+  eq({ w.sent[1][2], w.sent[1][4] }, { "CHANNEL", 3 })
+end)
+
+test("debug output escapes foreign chat codes", function()
+  local w = Wow.boot()
+  w:slash("debug")
+  w:chat("CHAT_MSG_CHANNEL", "wts |cffff0000red|r port |Hitem:1|h[x]|h", "Seller")
+  eq(w.printed[#w.printed], "|cff66ccffMoneyMaker|r: |cffaaaaaa[debug]|r ignoriert (Junk ' wts '): "
+    .. "wts ||cffff0000red||r port ||Hitem:1||h[x]||h")
+  MageMoneyMaker.Messages.Debug("a|b", 5, nil, "c")
+  eq(w.printed[#w.printed], "|cff66ccffMoneyMaker|r: |cffaaaaaa[debug]|r a||b 5 nil c")
+end)
+
 test("the advert contains no pipe the chat api would reject", function()
   for _, german in ipairs({ false, true }) do
     local w = Wow.boot()

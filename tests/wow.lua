@@ -460,7 +460,13 @@ local function install(w, opts)
     if realm == opts.realm then return short end
     return name
   end
-  GetChannelName = function(name) return state.channels[name] or 0 end
+  -- a number is a joined channel; { id = n } is an id without a name, as outside a city
+  GetChannelName = function(name)
+    local channel = state.channels[name]
+    if type(channel) == "table" then return channel.id, nil end
+    if channel then return channel, name end
+    return 0
+  end
   issecretvalue = function(value) return w.secrets[value] ~= nil end
   hooksecurefunc = function(name, hook)
     local original = _G[name]
