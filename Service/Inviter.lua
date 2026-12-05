@@ -126,26 +126,19 @@ function Inviter:OnChat(event, msg, sender, guid)
   if last and now - last < s.cooldown then return end
 
   local text = Matcher.Normalize(msg)
-
-  local junk = Matcher:Junk(text)
-  if junk then Messages.Debug("ignoriert (Junk '" .. junk .. "'):", msg) return end
-  if event == "CHAT_MSG_WHISPER" and Matcher:Refusal(text) then
-    Messages.Debug("ignoriert (Dank/Absage):", msg)
-    return
-  end
-
-  if not (event == "CHAT_MSG_WHISPER" and s.whisperLoose) and not Matcher:Intent(text) then
-    return
-  end
-
-  local d = Matcher:Destination(text, Availability.available)
-  if not d then
-    if event ~= "CHAT_MSG_WHISPER" then
-      if Matcher:Request(text) and not Matcher:NamesPlace(text) then ns.Requests:Add(sender, msg) end
-      return
+  local whisper = event == "CHAT_MSG_WHISPER"
+  local action, d, why, word = Matcher:Classify(text, whisper, whisper and s.whisperLoose, Availability.available)
+  if not action then
+    if s.debug then
+      Messages.Debug("ignoriert (" .. why .. (word and (" '" .. word .. "'") or "") .. "):", msg)
     end
-    if Matcher:NamesPlace(text) or not (Matcher:Invite(text) or Matcher:PortRequest(text)) then return end
-  else
+    return
+  end
+  if action == "list" then
+    ns.Requests:Add(sender, msg, d)
+    return
+  end
+  if d then
     -- "water and port tb" can still be served with water when the portal cannot
     if not Availability:IsActive(d) then
       local service = Matcher:Service(text, Availability.available)

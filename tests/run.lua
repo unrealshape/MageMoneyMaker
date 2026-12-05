@@ -1,5 +1,5 @@
 local SPECS = {
-  "chat_spec", "services_spec", "messages_spec", "trade_spec",
+  "matcher_spec", "corpus_spec", "chat_spec", "services_spec", "messages_spec", "trade_spec",
   "merchant_spec", "stats_spec", "settings_spec", "group_spec", "commands_spec", "scaling_spec", "grouppanel_spec", "ui_spec", "bar_spec",
   "inv_spec", "names_spec",
   "layers_spec",
@@ -13,7 +13,7 @@ Wow = require("wow")
 test, eq, ok, has = harness.test, harness.eq, harness.ok, harness.has
 
 local files = Wow.tocFiles(ROOT)
-for _, name in ipairs({ "run", "harness", "wow" }) do
+for _, name in ipairs({ "run", "harness", "wow", "corpus" }) do
   files[#files + 1] = "tests/" .. name .. ".lua"
 end
 for _, name in ipairs(SPECS) do

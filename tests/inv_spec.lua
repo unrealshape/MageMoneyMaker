@@ -618,9 +618,9 @@ end)
 test("soft junk still stops offers without a strong buy word", function()
   local w = Wow.boot()
   channel(w, "ports to org, pst", "A")
-  channel(w, "need a port? whisper me", "B")
+  channel(w, "ports to uc, whisper me", "B")
   channel(w, "WTS ports to org pst", "C")
-  whisper(w, "need a port? whisper me", "D")
+  whisper(w, "ports to uc, whisper me", "D")
   eq(w.invites, {})
   eq(R():Count(), 0)
 end)
@@ -645,7 +645,7 @@ test("mage requests must be short and not for something else", function()
   for _, msg in ipairs({ "any mage?", "need a mage pls", "LF mage", "lf port for my alt" }) do
     eq(M():Request(norm(msg)), true, msg)
   end
-  for _, msg in ipairs({ "LF mage for strat", "where is the mage trainer, anyone?", "brauche mage für dm",
+  for _, msg in ipairs({ "LF mage for strat", "brauche mage für dm",
     "mage", "any mage here who can help me" }) do
     eq(M():Request(norm(msg)), nil, msg)
   end
