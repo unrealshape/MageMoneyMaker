@@ -5,7 +5,8 @@ local PUBLIC = { CHANNEL = true, SAY = true, YELL = true, EMOTE = true }
 
 local STUBS = {
   "CreateFrame", "UIParent", "GameTooltip", "GameTooltip_Hide", "STANDARD_TEXT_FONT",
-  "UISpecialFrames", "MageMoneyMakerFrame", "tinsert", "wipe", "date", "print",
+  "UISpecialFrames", "MageMoneyMakerFrame", "MageMoneyMakerBar",
+  "tinsert", "wipe", "date", "print",
   "GetTime", "GetMoney", "UnitName", "UnitFactionGroup", "IsInGroup", "IsInRaid",
   "GetNumGroupMembers", "UnitIsGroupLeader", "UnitIsGroupAssistant", "UnitInParty",
   "UnitInRaid", "Ambiguate", "GetChannelName", "issecretvalue", "hooksecurefunc",
@@ -261,10 +262,18 @@ function Instance:frame(name)
   return assert(self.named[name], "no frame named " .. name)
 end
 
-function Instance:byText(text)
+local function isWithin(widget, container)
+  while widget do
+    if widget == container then return true end
+    widget = widget._parent
+  end
+  return false
+end
+
+function Instance:byText(text, container)
   local found, seen = {}, {}
   for _, fs in ipairs(self.fontStrings) do
-    if fs._text == text and not seen[fs._parent] then
+    if fs._text == text and not seen[fs._parent] and (not container or isWithin(fs, container)) then
       seen[fs._parent] = true
       found[#found + 1] = fs._parent
     end
@@ -493,7 +502,7 @@ end
 local DEFAULT_OPTS = {
   faction = "Horde", player = "Mage", realm = "Home", known = { 11417, 11418, 10140 },
   members = {}, money = 1000000, api = "modern", login = true, time = 1000,
-  date = "2026-12-05", channels = { Trade = 2 }, version = "1.5.0",
+  date = "2026-12-05", channels = { Trade = 2 }, version = "1.6.0",
 }
 
 local function copy(value)

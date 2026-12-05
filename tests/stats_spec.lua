@@ -38,6 +38,7 @@ test("stored values survive login unchanged", function()
       greetText = "Yo {name}", byeText = "Bye", german = true,
       extraJunk = { "cheap" }, extraIntent = { "gimme" }, debug = true,
       pos = { "TOP", "TOP", 10, -20 },
+      barShown = false, barPos = { "TOP", "TOP", 5, -90 },
     },
     stats = {
       total = { income = 5, spent = 4, trades = 3, portals = 2, runesBought = 1 },

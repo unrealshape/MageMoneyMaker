@@ -6,6 +6,8 @@ An addon for WoW: Forever (patch 1.60.1, interface 16001) for mages who sell por
 
 The addon has not been tested in game. Its logic has only been checked by the included tests, which run against a stand-in for the game API.
 
+The mini bar has not been tried in game either, including how it drags and how its buttons look.
+
 These points are still open:
 
 - whether the spell IDs are correct in WoW: Forever
@@ -24,6 +26,7 @@ These points are still open:
 - Counts income from completed trades.
 - Counts what you spend on Runes of Portals and Runes of Teleportation at merchants.
 - Shows net profit, income, rune costs, portals cast, paid trades and runes bought for the current session, today or in total. The session figures are lost on reload or logout.
+- Shows a small movable bar with a status button, an advert button and a button for the window.
 - Optionally plays a sound when someone joins the group, and converts a full party into a raid.
 
 An invitation is only sent if you are not in a group, or are its leader or assistant and there is room. After inviting a player, further requests from that player are ignored for 60 seconds by default.
@@ -38,6 +41,8 @@ An invitation is only sent if you are not in a group, or are its leader or assis
 ## Usage
 
 `/mmm` opens and closes the window. Drag the header to move it. The button in the header (`Aktiv` or `Pausiert`) turns inviting on and off.
+
+The mini bar is shown after login. Its buttons turn inviting on and off (`Aktiv` or `Pausiert`), post the advert (`Werbung`, with the same preview on hover as in the window) and open or close the window (`Fenster`). Drag it by the dotted grip or its border; the position is saved. Escape does not close it. Hide or show it with the `Mini-Leiste` option in the window or with `/mmm leiste`.
 
 Service tiles: left click switches a service on or off, right click returns it to automatic. A spell you learn later becomes active on its own unless you switched that service off by hand.
 
@@ -62,6 +67,7 @@ The farewell accepts `{name}` only. Messages longer than 255 bytes are cut off.
 |---|---|
 | `/mmm` | open or close the window |
 | `/mmm on`, `/mmm off` | turn inviting on or off |
+| `/mmm leiste` | hide or show the mini bar |
 | `/mmm werbung` | print a preview of the advert without sending it |
 | `/mmm debug` | toggle messages that explain, among other things, why a request was ignored |
 | `/mmm junk <word>` | add a word that causes a message to be ignored |

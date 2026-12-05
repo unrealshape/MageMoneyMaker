@@ -21,6 +21,7 @@ Settings.defaults = {
   extraJunk  = {},
   extraIntent = {},
   debug      = false,
+  barShown   = true,
 }
 
 local function TableOr(v) return type(v) == "table" and v or {} end
@@ -55,10 +56,12 @@ local function Sanitize(s)
     end
     s[key] = words
   end
-  local p = s.pos
-  if not (type(p) == "table" and type(p[1]) == "string" and type(p[2]) == "string"
-    and type(p[3]) == "number" and type(p[4]) == "number") then
-    s.pos = nil
+  for _, key in ipairs({ "pos", "barPos" }) do
+    local p = s[key]
+    if not (type(p) == "table" and type(p[1]) == "string" and type(p[2]) == "string"
+      and type(p[3]) == "number" and type(p[4]) == "number") then
+      s[key] = nil
+    end
   end
 end
 

@@ -1,7 +1,7 @@
 local _, ns = ...
 
 local Widgets = ns.Widgets
-local C, W, PAD, INNER, WHITE = Widgets.C, Widgets.W, Widgets.PAD, Widgets.INNER, Widgets.WHITE
+local C, W, PAD, INNER = Widgets.C, Widgets.W, Widgets.PAD, Widgets.INNER
 local Flat, Text, Line, Section = Widgets.Flat, Widgets.Text, Widgets.Line, Widgets.Section
 local Tooltip, Chip, Field = Widgets.Tooltip, Widgets.Chip, Widgets.Field
 local FlowChips, StyleChip = Widgets.FlowChips, Widgets.StyleChip
@@ -70,17 +70,9 @@ local function CreateHeader(y)
   close:SetScript("OnLeave", function(self) self.t:SetTextColor(unpack(C.muted)) end)
   close:SetScript("OnClick", function() frame:Hide() end)
 
-  statusPill = CreateFrame("Button", nil, head, "BackdropTemplate")
+  statusPill = Widgets.StatusPill(head)
   statusPill:SetSize(84, 22)
   statusPill:SetPoint("RIGHT", close, "LEFT", -8, 0)
-  statusPill.dot = statusPill:CreateTexture(nil, "OVERLAY")
-  statusPill.dot:SetTexture(WHITE)
-  statusPill.dot:SetSize(6, 6)
-  statusPill.dot:SetPoint("LEFT", 10, 0)
-  statusPill.text = Text(statusPill, 11)
-  statusPill.text:SetPoint("LEFT", statusPill.dot, "RIGHT", 7, 0)
-  statusPill:SetScript("OnClick", function() s.enabled = not s.enabled; Window.Refresh() end)
-  Tooltip(statusPill, "Scanner", "Klick: Einladungen an- oder ausschalten.")
 
   Line(frame, y - 44)
   return y - 56
@@ -206,25 +198,9 @@ local function CreatePricesAndTexts(y)
     "Wird nach einem bezahlten Handel geflüstert. Platzhalter: {name}."):SetPoint("TOPLEFT", PAD, y)
   y = y - 34
 
-  local post = CreateFrame("Button", nil, frame, "BackdropTemplate")
+  local post = Widgets.AdButton(frame, "Werbung im Handel posten")
   post:SetSize(INNER, 28)
   post:SetPoint("TOPLEFT", PAD, y)
-  Flat(post, C.accent, C.accent)
-  post.t = Text(post, 12, { 0.12, 0.09, 0.03, 1 })
-  post.t:SetPoint("CENTER")
-  post.t:SetText("Werbung im Handel posten")
-  post:SetScript("OnClick", function() ns.Messages:PostAd() end)
-  post:SetScript("OnEnter", function(self)
-    self:SetBackdropColor(1, 0.84, 0.45, 1)
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:AddLine("Vorschau", 1, 1, 1)
-    GameTooltip:AddLine(ns.Messages:BuildAd() or "Kein Service aktiv.", 0.7, 0.7, 0.72, true)
-    GameTooltip:Show()
-  end)
-  post:SetScript("OnLeave", function(self)
-    self:SetBackdropColor(unpack(C.accent))
-    GameTooltip:Hide()
-  end)
   return y - 28 - 20
 end
 
@@ -257,6 +233,8 @@ local function CreateOptions(y)
     Chip(frame, "Ton bei Beitritt", function() return s.joinSound end, function(v) s.joinSound = v end),
     Chip(frame, "Auto-Schlachtzug", function() return s.autoRaid end, function(v) s.autoRaid = v end,
       "Wandelt die Gruppe in einen Schlachtzug um, sobald sie voll ist."),
+    Chip(frame, "Mini-Leiste", function() return s.barShown end, function(v) s.barShown = v end,
+      "Kleine, verschiebbare Leiste mit Status, Werbung und Fenster. Auch per /mmm leiste."),
   }
   return FlowChips(frame, optList, y) - 6
 end
@@ -302,17 +280,7 @@ function Window.Refresh()
   if not frame or not frame:IsShown() then return end
   local s = ns.Settings.db
 
-  if s.enabled then
-    Flat(statusPill, { 0.36, 0.80, 0.50, 0.12 }, { 0.36, 0.80, 0.50, 0.6 })
-    statusPill.dot:SetVertexColor(unpack(C.green))
-    statusPill.text:SetText("Aktiv")
-    statusPill.text:SetTextColor(unpack(C.green))
-  else
-    Flat(statusPill, C.panel, C.border)
-    statusPill.dot:SetVertexColor(unpack(C.muted))
-    statusPill.text:SetText("Pausiert")
-    statusPill.text:SetTextColor(unpack(C.muted))
-  end
+  Widgets.StyleStatus(statusPill, s.enabled)
 
   for _, b in ipairs(segButtons) do
     if b.key == period then
@@ -375,8 +343,5 @@ function Window.Toggle()
   frame:SetShown(not frame:IsShown())
 end
 
-Widgets.onChange = Window.Refresh
 ns.Stats.onChange = Window.Refresh
-ns.Events.onChange = Window.Refresh
-ns.Events.onLogin = Window.Create
 ns.Commands.onToggle = Window.Toggle

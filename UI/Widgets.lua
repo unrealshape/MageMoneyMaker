@@ -139,6 +139,58 @@ local function StyleChip(b, on)
   end
 end
 
+local function StatusPill(parent)
+  local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+  b.dot = b:CreateTexture(nil, "OVERLAY")
+  b.dot:SetTexture(WHITE)
+  b.dot:SetSize(6, 6)
+  b.dot:SetPoint("LEFT", 10, 0)
+  b.text = Text(b, 11)
+  b.text:SetPoint("LEFT", b.dot, "RIGHT", 7, 0)
+  b:SetScript("OnClick", function()
+    local s = ns.Settings.db
+    s.enabled = not s.enabled
+    Changed()
+  end)
+  Tooltip(b, "Scanner", "Klick: Einladungen an- oder ausschalten.")
+  return b
+end
+
+local function StyleStatus(b, on)
+  local color = on and C.green or C.muted
+  if on then
+    Flat(b, { 0.36, 0.80, 0.50, 0.12 }, { 0.36, 0.80, 0.50, 0.6 })
+  else
+    Flat(b, C.panel, C.border)
+  end
+  b.dot:SetVertexColor(unpack(color))
+  b.text:SetText(on and "Aktiv" or "Pausiert")
+  b.text:SetTextColor(unpack(color))
+end
+
+-- the click handler must call PostAd directly: public chat requires a hardware event
+local function AdButton(parent, label)
+  local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+  Flat(b, C.accent, C.accent)
+  b.text = Text(b, 12, { 0.12, 0.09, 0.03, 1 })
+  b.text:SetPoint("CENTER")
+  b.text:SetText(label)
+  b:SetScript("OnClick", function() ns.Messages:PostAd() end)
+  b:SetScript("OnEnter", function(self)
+    self:SetBackdropColor(1, 0.84, 0.45, 1)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("Vorschau", 1, 1, 1)
+    GameTooltip:AddLine(ns.Messages:BuildAd() or "Kein Service aktiv.", 0.7, 0.7, 0.72, true)
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function(self)
+    self:SetBackdropColor(unpack(C.accent))
+    GameTooltip:Hide()
+  end)
+  return b
+end
+
 Widgets.Flat, Widgets.Text, Widgets.Line, Widgets.Section = Flat, Text, Line, Section
+Widgets.StatusPill, Widgets.StyleStatus, Widgets.AdButton = StatusPill, StyleStatus, AdButton
 Widgets.Tooltip, Widgets.Chip, Widgets.Field = Tooltip, Chip, Field
 Widgets.FlowChips, Widgets.StyleChip = FlowChips, StyleChip

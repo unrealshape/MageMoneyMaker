@@ -29,6 +29,10 @@ function Commands:Run(input)
     s.enabled = (cmd == "on")
     Print("Scanner " .. (s.enabled and "|cff00ff00AN|r" or "|cffff0000AUS|r"))
     ns.Events:Changed()
+  elseif cmd == "leiste" then
+    s.barShown = not s.barShown
+    Print("Mini-Leiste " .. (s.barShown and "eingeblendet." or "ausgeblendet."))
+    ns.Events:Changed()
   elseif cmd == "debug" then
     s.debug = not s.debug
     Print("Debug " .. (s.debug and "an" or "aus"))
@@ -49,7 +53,7 @@ function Commands:Run(input)
   elseif cmd == "werbung" then
     local m = ns.Messages:BuildAd(); Print("Vorschau: " .. (m or "–"))
   else
-    Print("/mmm – Fenster | /mmm werbung (Vorschau) | /mmm on|off | /mmm debug | /mmm junk <wort> | /mmm kauf <wort> | /mmm cd <sek> | /mmm reset")
+    Print("/mmm – Fenster | /mmm werbung (Vorschau) | /mmm on|off | /mmm leiste | /mmm debug | /mmm junk <wort> | /mmm kauf <wort> | /mmm cd <sek> | /mmm reset")
   end
 end
 

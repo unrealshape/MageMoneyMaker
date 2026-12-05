@@ -80,7 +80,7 @@ end)
 
 test("status pill toggles the scanner", function()
   local w = open()
-  local pill = w:byText("Aktiv")
+  local pill = w:byText("Aktiv", w:frame("MageMoneyMakerFrame"))
   w:click(pill)
   eq(w:db().settings.enabled, false)
   eq(w:textsOf(pill), { "Pausiert" })
