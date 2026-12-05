@@ -17,9 +17,12 @@ Inviter.CHANNEL_OF = {
 
 Inviter.MAX_PER_MINUTE = 10
 Inviter.DECLINE_SECONDS = 600
+Inviter.MAX_PER_PLAYER = 2
+Inviter.PLAYER_WINDOW = 600
 
 local CONVERTING = "Gruppe wird Schlachtzug"
 local LIMITED = "Limit " .. Inviter.MAX_PER_MINUTE .. " pro Minute"
+local PLAYER_LIMITED = "Limit " .. Inviter.MAX_PER_PLAYER .. " in " .. Inviter.PLAYER_WINDOW / 60 .. " Minuten"
 local REFUSED = "Client blockiert"
 local DECLINED = "hat abgelehnt"
 
@@ -28,6 +31,8 @@ local recent = {}
 local declined = {}
 -- Names.Key of buyers who were in another group; they may ask once more inside the cooldown
 local leftGroup = {}
+-- Names.Key -> time of the last and of the second to last automatic invite
+local lastAuto, previousAuto = {}, {}
 local playerKey
 local lastGroupSize = 0
 local loggedIn = false
@@ -82,7 +87,13 @@ local function OverLimit(now)
   return oldest and now - oldest < 60
 end
 
-local function CountInvite(now)
+local function OverPlayerLimit(key, now)
+  local previous = previousAuto[key]
+  return previous and now - previous < Inviter.PLAYER_WINDOW
+end
+
+local function CountInvite(key, now)
+  previousAuto[key], lastAuto[key] = lastAuto[key], now
   inviteTimes[nextSlot] = now
   nextSlot = nextSlot % Inviter.MAX_PER_MINUTE + 1
 end
@@ -109,9 +120,10 @@ end
 -- returns false when the client refused the call while it ran
 local function Invite(sender, short, d, s, clicked, msg)
   local now = GetTime()
-  recent[Names.Key(sender)] = now
+  local key = Names.Key(sender)
+  recent[key], leftGroup[key] = now, nil
   if not clicked then
-    CountInvite(now)
+    CountInvite(key, now)
     lastSender, lastMsg, lastDest = sender, msg, d
   end
   calling, refusedNow = clicked and "click" or "auto", false
@@ -191,6 +203,8 @@ function Inviter:OnChat(event, msg, sender, guid)
     ok, why = false, REFUSED
   elseif hasDeclined then
     ok, why = false, DECLINED
+  elseif OverPlayerLimit(key, now) then
+    ok, why = false, PLAYER_LIMITED
   elseif OverLimit(now) then
     ok, why = false, LIMITED
   else
@@ -288,6 +302,9 @@ function Inviter:Purge()
   local now = GetTime()
   for k, t in pairs(recent) do
     if now - t > math.max(600, ns.Settings.db.cooldown) then recent[k], leftGroup[k] = nil, nil end
+  end
+  for k, t in pairs(lastAuto) do
+    if now - t >= self.PLAYER_WINDOW then lastAuto[k], previousAuto[k] = nil, nil end
   end
   for k, t in pairs(declined) do
     if now - t >= self.DECLINE_SECONDS then declined[k] = nil end
