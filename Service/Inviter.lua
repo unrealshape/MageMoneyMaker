@@ -52,11 +52,12 @@ local function GroupSize()
   return IsInGroup() and GetNumGroupMembers() or 0
 end
 
-local function CanInvite(clicked)
+local function CanInvite(key, clicked)
   if IsInGroup() then
     if not (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then return false, "kein Leiter" end
     if convertedAt == GetTime() then return false, CONVERTING end
-    local n = GetNumGroupMembers()
+    -- open invites take their slot once accepted
+    local n = GetNumGroupMembers() + Buyers:PendingCount(key)
     if not IsInRaid() and n >= 5 then
       if ns.Settings.db.autoRaid and (clicked or not conversionFailed) and C_PartyInfo and C_PartyInfo.ConvertToRaid then
         convertedAt = GetTime()
@@ -84,6 +85,9 @@ function Inviter:Start()
   playerKey = Names.OfUnit("player")
   lastGroupSize = GroupSize()
   loggedIn = true
+  -- only a class the client actually names turns the scanner off; the setting stays untouched
+  local class = UnitClass and select(2, UnitClass("player"))
+  self.notMage = not IsSecret(class) and type(class) == "string" and class ~= "MAGE"
   if not InviteFn and not invitesBlocked then
     invitesBlocked = true
     Messages.Print("Keine Einlade-Funktion im Client: Käufer stehen unter Anfragen.")
@@ -103,7 +107,7 @@ local function Invite(sender, short, d, s, clicked, msg)
   InviteFn(sender)
   calling = nil
   if refusedNow then return false end
-  local known = Buyers:Remember(sender, d)
+  local known = Buyers:Remember(sender, d, msg)
   ns.Requests:Dismiss(sender)
   Messages.Print(short .. " -> " .. Buyers.DestLabel(known) .. " eingeladen")
   if s.whisperPrice then
@@ -120,7 +124,7 @@ function Inviter:OnChat(event, msg, sender, guid)
   -- destination answers count even inside the cooldown; an answered open invite is done
   if event == "CHAT_MSG_WHISPER" and Buyers:Has(sender) and Buyers:Learn(sender, msg) then return end
   local s = ns.Settings.db
-  if not s.enabled or not s.channels[self.CHANNEL_OF[event]] then return end
+  if not s.enabled or self.notMage or not s.channels[self.CHANNEL_OF[event]] then return end
   if IsSecret(msg) or IsSecret(sender) then return end
   if not msg or not sender or sender == "" then return end
 
@@ -129,7 +133,10 @@ function Inviter:OnChat(event, msg, sender, guid)
 
   local now = GetTime()
   local last = recent[key]
-  if last and now - last < s.cooldown then return end
+  if last and now - last < s.cooldown then
+    Messages.Debug("ignoriert (Cooldown):", msg)
+    return
+  end
 
   local text = Matcher.Normalize(msg)
   local whisper = event == "CHAT_MSG_WHISPER"
@@ -155,7 +162,10 @@ function Inviter:OnChat(event, msg, sender, guid)
       return
     end
   end
-  if Names.InGroup(sender, guid) then return end
+  if Names.InGroup(sender, guid) then
+    Messages.Debug("ignoriert (schon in der Gruppe):", msg)
+    return
+  end
   local short = Ambiguate(sender, "none")
 
   -- a recognized buyer who cannot be invited right now waits on the request list
@@ -165,7 +175,7 @@ function Inviter:OnChat(event, msg, sender, guid)
   elseif OverLimit(now) then
     ok, why = false, LIMITED
   else
-    ok, why = CanInvite()
+    ok, why = CanInvite(key)
   end
   if not ok then
     Messages.Debug("nicht eingeladen (" .. why .. "):", short)
@@ -188,7 +198,7 @@ function Inviter:InviteRequest(sender)
     Messages.Print(short .. " nicht eingeladen (keine Einlade-Funktion im Client)")
     return "refused"
   end
-  local ok, why = CanInvite(true)
+  local ok, why = CanInvite(Names.Key(sender), true)
   if not ok then
     Messages.Print(short .. " nicht eingeladen (" .. why .. ")"
       .. (why == CONVERTING and ": bitte noch einmal klicken." or ""))
@@ -215,6 +225,26 @@ function Inviter:BlockInvites()
   if invitesBlocked then return end
   invitesBlocked = true
   Messages.Print("Der Client blockiert automatische Einladungen. Käufer stehen ab jetzt unter Anfragen: ein Klick lädt sie ein.")
+end
+
+-- the client could not deliver an invite: "grouped", "declined" or "unknown";
+-- true when it belonged to an open invite
+function Inviter:OnInviteFailed(name, reason)
+  local sender, dest, msg = Buyers:Open(name)
+  if not sender then return false end
+  local key = Names.Key(sender)
+  for stored in pairs(recent) do
+    if Names.Same(stored, key) then recent[stored] = nil end
+  end
+  Buyers:Forget(sender)
+  local short = Ambiguate(sender, "none")
+  if reason == "grouped" then
+    ns.Requests:Add(sender, msg or "", dest, true)
+    Messages.Print(short .. " ist schon in einer Gruppe - steht unter Anfragen.")
+  else
+    Messages.Debug("Einladung nicht angenommen (" .. reason .. "):", short)
+  end
+  return true
 end
 
 function Inviter:OnRoster()

@@ -23,7 +23,6 @@ function Buyers.DestLabel(d)
   return d.name
 end
 
--- an invite without a destination keeps the one already known; returns what is stored
 -- the stored key, also when the sender is spelled without or with a surname
 local function Find(name)
   local key = Names.Key(name)
@@ -34,17 +33,36 @@ local function Find(name)
   end
 end
 
-function Buyers:Remember(sender, d)
+-- an invite without a destination keeps the one already known; returns what is stored
+function Buyers:Remember(sender, d, msg)
   local key = Find(sender) or Names.Key(sender)
   if not key then return nil end
   local old = entries[key]
   local dest = d or (old and old.dest) or false
-  entries[key] = { dest = dest, at = GetTime(), joined = false }
+  entries[key] = { dest = dest, at = GetTime(), joined = false, sender = sender, msg = msg }
   return dest or nil
 end
 
 function Buyers:Has(sender)
   return Find(sender) ~= nil
+end
+
+-- invites that may still be accepted and so will take a group slot; except is the Names.Key
+-- of the buyer about to be invited
+function Buyers:PendingCount(except)
+  local now, n = GetTime(), 0
+  for key, entry in pairs(entries) do
+    if key ~= except and not entry.joined and now - entry.at < self.INVITE_SECONDS then n = n + 1 end
+  end
+  return n
+end
+
+-- sender, destination and message of an invite that has not been accepted
+function Buyers:Open(name)
+  local key = Find(name)
+  local entry = key and entries[key]
+  if not entry or entry.joined then return nil end
+  return entry.sender, entry.dest or nil, entry.msg
 end
 
 -- a refused invite never reached the buyer, so answers must not count as answers to it;
@@ -97,6 +115,9 @@ end
 function Buyers:Purge()
   local now = GetTime()
   for key, entry in pairs(entries) do
-    if not entry.joined and now - entry.at > self.PENDING_SECONDS then entries[key] = nil end
+    if not entry.joined and now - entry.at > self.PENDING_SECONDS then
+      -- a roster event may have been missed
+      if Names.InGroup(key) then entry.joined = true else entries[key] = nil end
+    end
   end
 end

@@ -57,8 +57,9 @@ function handlers.PLAYER_LOGIN()
   local started, err = pcall(Merchant.Start, Merchant)
   if not started then ns.Messages.Debug("Händlerüberwachung nicht gestartet:", err) end
   if Events.onLogin then ns.Safe(Events.onLogin) end
-  Print("geladen. |cffffff00/mmm|r öffnet das Fenster. Scanner ist "
-    .. (ns.Settings.db.enabled and "|cff00ff00AN|r" or "|cffff0000AUS|r") .. ".")
+  local scanner = "Scanner ist " .. (ns.Settings.db.enabled and "|cff00ff00AN|r" or "|cffff0000AUS|r") .. "."
+  if Inviter.notMage then scanner = "Kein Magier: Scanner bleibt aus." end
+  Print("geladen. |cffffff00/mmm|r öffnet das Fenster. " .. scanner)
 end
 
 function handlers.SPELLS_CHANGED()
@@ -86,7 +87,31 @@ local function OnTradeText(msg)
 end
 
 function handlers.UI_INFO_MESSAGE(_, msg) OnTradeText(msg) end
-function handlers.CHAT_MSG_SYSTEM(msg) OnTradeText(msg) end
+
+-- match patterns of the client's "%s ..." invite failure texts, built once
+local inviteFailures = {}
+
+local function AddFailure(text, reason)
+  if type(text) ~= "string" then return end
+  local escaped = text:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")
+  inviteFailures[#inviteFailures + 1] = { pattern = "^" .. escaped:gsub("%%%%s", "(.+)") .. "$", reason = reason }
+end
+
+AddFailure(ERR_ALREADY_IN_GROUP_S, "grouped")
+AddFailure(ERR_DECLINE_GROUP_S, "declined")
+AddFailure(ERR_BAD_PLAYER_NAME_S, "unknown")
+
+function handlers.CHAT_MSG_SYSTEM(msg)
+  OnTradeText(msg)
+  if IsSecret(msg) or type(msg) ~= "string" then return end
+  for i = 1, #inviteFailures do
+    local name = msg:match(inviteFailures[i].pattern)
+    if name then
+      if Inviter:OnInviteFailed(name, inviteFailures[i].reason) then Events:Changed() end
+      return
+    end
+  end
+end
 
 function handlers.PLAYER_MONEY() Merchant:OnMoney() end
 

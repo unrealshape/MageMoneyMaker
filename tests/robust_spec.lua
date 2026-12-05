@@ -125,3 +125,141 @@ test("a secret unit of a spellcast is not compared", function()
   ok(compared, "the unit is checked")
   eq(w:db().stats.total.portals, 0)
 end)
+
+test("on another class the scanner stays off without changing the saved setting", function()
+  local w = Wow.boot({ class = "WARRIOR" })
+  whisper(w, "wtb port org")
+  eq(w.invites, {})
+  eq(M().Requests:Count(), 0)
+  eq(w:db().settings.enabled, true)
+  eq(linesWith(w, "Kein Magier: Scanner bleibt aus."), 1)
+end)
+
+test("an unknown class behaves like a mage", function()
+  for _, options in ipairs({ { class = false }, { without = { "UnitClass" } } }) do
+    local w = Wow.boot(options)
+    whisper(w, "wtb port org")
+    eq(w.invites, { "Buyer" })
+    eq(linesWith(w, "Kein Magier"), 0)
+  end
+end)
+
+local function ask(w, ...)
+  for _, name in ipairs({ ... }) do whisper(w, "wtb port org", name) end
+end
+
+test("open invites count against the party size", function()
+  local w = Wow.boot({ members = { "A", "B" } })
+  ask(w, "One", "Two", "Three")
+  eq(w.invites, { "One", "Two" })
+  eq(M().Buyers:PendingCount(), 2)
+  eq(M().Requests:Count(), 1)
+end)
+
+test("joined and old invites no longer count as open", function()
+  local w = Wow.boot({ members = { "A", "B" } })
+  ask(w, "One", "Two")
+  w:join("One")
+  eq(M().Buyers:PendingCount(), 1)
+  w:advance(60)
+  eq(M().Buyers:PendingCount(), 0)
+  ask(w, "Three")
+  eq(w.invites, { "One", "Two", "Three" })
+end)
+
+test("a repeated invite does not count the buyer twice", function()
+  local w = Wow.boot({ members = { "A", "B", "C" } })
+  w:slash("cd 0")
+  ask(w, "One", "One")
+  eq(w.invites, { "One", "One" })
+end)
+
+test("open invites trigger the raid conversion and count in a raid", function()
+  local w = Wow.boot({ members = { "A", "B", "C" } })
+  w:db().settings.autoRaid = true
+  ask(w, "One", "Two")
+  eq(w.raidConversions, 1)
+  local members = {}
+  for i = 1, 38 do members[i] = "Member" .. i end
+  w = Wow.boot({ members = members })
+  w.state.group.raid = true
+  ask(w, "One", "Two")
+  eq(w.invites, { "One" })
+end)
+
+local function system(w, msg) w:fire("CHAT_MSG_SYSTEM", msg) end
+
+test("a buyer who is already grouped moves to the request list and may ask again", function()
+  local w = Wow.boot()
+  ask(w, "Buyer")
+  local sent = #w.sent
+  system(w, "Buyer is already in a group.")
+  eq(M().Buyers:Has("Buyer"), false)
+  eq(M().Requests:Count(), 1)
+  eq(M().Requests:Dest("Buyer").key, "ORG")
+  eq(linesWith(w, "Buyer ist schon in einer Gruppe - steht unter Anfragen."), 1)
+  eq(linesWith(w, "Anfrage:"), 0)
+  eq(#w.sent, sent)
+  ask(w, "Buyer")
+  eq(w.invites, { "Buyer", "Buyer" })
+end)
+
+test("a declined or unknown buyer is only freed", function()
+  for _, format in ipairs({ "%s declines your group invitation.", "Cannot find player '%s'." }) do
+    local w = Wow.boot()
+    w:db().settings.debug = true
+    ask(w, "Buyer Smith")
+    local sent = #w.sent
+    system(w, string.format(format, "Buyer"))
+    eq(M().Buyers:Has("Buyer Smith"), false, format)
+    eq(M().Requests:Count(), 0)
+    eq(#w.sent, sent)
+    ok(linesWith(w, "[debug]") > 0)
+    ask(w, "Buyer Smith")
+    eq(#w.invites, 2, format)
+  end
+end)
+
+test("invite failures of other players and joined buyers are ignored", function()
+  local w = Wow.boot()
+  ask(w, "Buyer")
+  system(w, "Stranger declines your group invitation.")
+  eq(M().Buyers:Has("Buyer"), true)
+  w:join("Buyer")
+  system(w, "Buyer is already in a group.")
+  eq(M().Buyers:Has("Buyer"), true)
+  eq(M().Requests:Count(), 0)
+  system(w, w:secret("Buyer is already in a group."))
+end)
+
+test("a client without the failure texts still books trades", function()
+  local w = Wow.boot({ without = { "ERR_ALREADY_IN_GROUP_S", "ERR_DECLINE_GROUP_S", "ERR_BAD_PLAYER_NAME_S" } })
+  w.state.trade = { money = 100, name = "Alice" }
+  w:fire("TRADE_SHOW")
+  w:fire("TRADE_MONEY_CHANGED")
+  system(w, ERR_TRADE_COMPLETE)
+  eq(w:db().stats.total.income, 100)
+end)
+
+test("debug names messages ignored by cooldown or group membership", function()
+  local w = Wow.boot()
+  ask(w, "Buyer", "Buyer")
+  eq(linesWith(w, "ignoriert (Cooldown)"), 0)
+  w:db().settings.debug = true
+  w:chat("CHAT_MSG_CHANNEL", "wtb port org", "Buyer")
+  eq(linesWith(w, "ignoriert (Cooldown)"), 1)
+  w = Wow.boot({ members = { "Buyer" } })
+  w:db().settings.debug = true
+  w:chat("CHAT_MSG_CHANNEL", "wtb port org", "Buyer")
+  eq(linesWith(w, "ignoriert (schon in der Gruppe)"), 1)
+end)
+
+test("the purge keeps a buyer who is in the group", function()
+  local w = Wow.boot()
+  ask(w, "Buyer", "Gone")
+  -- the roster event has not been seen
+  w.state.group.members[1] = "Buyer"
+  w:advance(900)
+  eq(M().Buyers:Has("Buyer"), true)
+  eq(M().Buyers:Has("Gone"), false)
+end)
