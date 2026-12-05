@@ -15,7 +15,7 @@ local TABS = { { "overview", "Übersicht" }, { "texts", "Texte" }, { "options", 
 local PERIODS = { { "session", "Sitzung" }, { "today", "Heute" }, { "total", "Gesamt" } }
 local SHORT = { SW = "SW", IF = "IF", DARN = "Darn", ORG = "Org", UC = "UC", TB = "TB", WATER = "Wasser" }
 
-local frame, statusPill, groupPanel, slider, inventoryText
+local frame, statusPill, groupPanel, postButton, slider, inventoryText
 local pages, tabs, periodButtons, icons, rows = {}, {}, {}, {}, {}
 local page, period = "overview", "session"
 
@@ -225,9 +225,9 @@ local function CreateOverview(parent)
   groupPanel:SetPoint("TOPLEFT", 0, y)
   y = y - ns.GroupPanel.HEIGHT - 6
 
-  local post = Widgets.AdButton(parent, "Werbung posten")
-  post:SetSize(INNER, 22)
-  post:SetPoint("TOPLEFT", 0, y)
+  postButton = Widgets.AdButton(parent, "Werbung posten")
+  postButton:SetSize(INNER, 22)
+  postButton:SetPoint("TOPLEFT", 0, y)
   return -y + 22
 end
 
@@ -427,6 +427,7 @@ function Window.Refresh()
   local s = ns.Settings.db
 
   Widgets.StyleStatus(statusPill, s.enabled)
+  Widgets.StyleAd(postButton, s.enabled)
   for _, b in ipairs(tabs) do
     local selected = b.key == page
     b.text:SetTextColor(unpack(selected and C.text or C.muted))

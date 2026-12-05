@@ -127,25 +127,36 @@ local function StyleStatus(b, on)
   b.text:SetTextColor(unpack(color))
 end
 
+local function StyleAd(b, on)
+  b.paused = not on
+  Flat(b, C.panel, on and C.accent or C.border)
+  b.text:SetTextColor(unpack(on and C.accent or C.muted))
+end
+
 -- the click handler must call PostAd directly: public chat requires a hardware event
 local function AdButton(parent, label)
   local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
-  Flat(b, C.panel, C.accent)
-  b.text = Text(b, 12, C.accent)
+  b.text = Text(b, 12)
   b.text:SetPoint("CENTER")
   b.text:SetText(label)
-  b:SetScript("OnClick", function() ns.Messages:PostAd() end)
+  b:SetScript("OnClick", function(self)
+    if self.paused then return end
+    ns.Messages:PostAd()
+  end)
   b:SetScript("OnEnter", function(self)
-    self:SetBackdropColor(unpack(C.hover))
+    if not self.paused then self:SetBackdropColor(unpack(C.hover)) end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:AddLine("Vorschau", 1, 1, 1)
-    GameTooltip:AddLine(ns.Messages:BuildAd() or "Kein Service aktiv.", 0.7, 0.7, 0.72, true)
+    GameTooltip:AddLine(self.paused and "Werbung" or "Vorschau", 1, 1, 1)
+    local line = self.paused and "Pausiert – schalte den Scanner ein, um zu werben."
+      or ns.Messages:BuildAd() or "Kein Service aktiv."
+    GameTooltip:AddLine(line, 0.7, 0.7, 0.72, true)
     GameTooltip:Show()
   end)
   b:SetScript("OnLeave", function(self)
     self:SetBackdropColor(unpack(C.panel))
     GameTooltip:Hide()
   end)
+  StyleAd(b, true)
   return b
 end
 
@@ -206,7 +217,8 @@ local function Check(parent, label, get, set, tip)
 end
 
 Widgets.Flat, Widgets.Text, Widgets.Line = Flat, Text, Line
-Widgets.StatusPill, Widgets.StyleStatus, Widgets.AdButton = StatusPill, StyleStatus, AdButton
+Widgets.StatusPill, Widgets.StyleStatus = StatusPill, StyleStatus
+Widgets.AdButton, Widgets.StyleAd = AdButton, StyleAd
 Widgets.Tooltip, Widgets.Field = Tooltip, Field
 Widgets.Button, Widgets.StyleButton = Button, StyleButton
 Widgets.Check, Widgets.StyleCheck = Check, StyleCheck

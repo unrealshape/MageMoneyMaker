@@ -11,6 +11,7 @@ local HEADER_H, ROW_H, PAGER_H, BUTTON_H, GAP = 16, 18, 18, 24, 4
 local NOBODY = "Niemand in der Gruppe"
 -- rows move up when someone leaves; a click already on its way must not hit the next player
 local SETTLE_SECONDS = 0.5
+local DEST_W = 72
 
 GroupPanel.ROWS = 5
 
@@ -27,7 +28,7 @@ local function CreateRow(panel, width, index)
   Widgets.Flat(row, index % 2 == 1 and C.panel or C.bg, index % 2 == 1 and C.panel or C.bg)
   row.name = Text(row, 11, C.text, "LEFT")
   row.name:SetPoint("LEFT", 4, 0)
-  row.name:SetWidth(width - 28)
+  row.name:SetWidth(width - 28 - DEST_W - 4)
   row.name:SetWordWrap(false)
   row.kick = Button(row, "×", function()
     if row.changedAt and GetTime() - row.changedAt < SETTLE_SECONDS then return end
@@ -37,6 +38,10 @@ local function CreateRow(panel, width, index)
   row.kick:SetSize(18, 16)
   row.kick:SetPoint("RIGHT", -1, 0)
   row.kick.color = C.red
+  row.dest = Text(row, 10, C.muted, "RIGHT")
+  row.dest:SetPoint("RIGHT", row.kick, "LEFT", -4, 0)
+  row.dest:SetWidth(DEST_W)
+  row.dest:SetWordWrap(false)
   return row
 end
 
@@ -47,6 +52,7 @@ local function ShowMember(row, member, canKick, why)
   if not member then
     if hovered then GameTooltip:Hide() end
     row.name:SetText("")
+    row.dest:SetText("")
     row.kick:Hide()
     row:Hide()
     return
@@ -55,6 +61,9 @@ local function ShowMember(row, member, canKick, why)
   if before and before.name ~= member.name then row.changedAt = GetTime() end
   row.name:SetText(member.display)
   row.name:SetTextColor(unpack(C.text))
+  local label = member.name and ns.Buyers:Label(member.name)
+  row.dest:SetText(label or "")
+  row.dest:SetTextColor(unpack(label == "?" and C.muted or C.accent))
   local readable = not member.secret and member.name ~= nil
   row.kick.title = member.name or member.display
   row.kick.reason = not canKick and why or "Name nicht lesbar."
@@ -129,6 +138,7 @@ function GroupPanel.Create(parent, width, leaveLabel)
     for i, row in ipairs(rows) do ShowMember(row, members[first + i], canKick, why) end
     if #members == 0 then
       rows[1].name:SetText(NOBODY)
+      rows[1].dest:SetText("")
       rows[1].name:SetTextColor(unpack(C.muted))
       rows[1]:Show()
     end

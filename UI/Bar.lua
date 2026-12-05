@@ -10,7 +10,7 @@ ns.Bar = Bar
 local PAD, GAP, GRIP, BUTTON_H = 8, 6, 14, 24
 local STATUS_W, AD_W, GROUP_W, WINDOW_W = 84, 78, 66, 70
 
-local frame, statusButton, groupButton, windowButton
+local frame, statusButton, adButton, groupButton, windowButton
 local drop, groupPanel
 
 local function Place(button, width, x)
@@ -94,7 +94,8 @@ function Bar.Create()
   local x = PAD + GRIP
   statusButton = Widgets.StatusPill(frame)
   x = Place(statusButton, STATUS_W, x)
-  x = Place(Widgets.AdButton(frame, "Werbung"), AD_W, x)
+  adButton = Widgets.AdButton(frame, "Werbung")
+  x = Place(adButton, AD_W, x)
   groupButton = Widgets.Button(frame, "Gruppe 0", ToggleGroup, "Klick: Gruppenliste öffnen oder schließen.")
   -- the label carries a count, the tooltip title must not freeze it
   groupButton.title = "Gruppe"
@@ -120,6 +121,7 @@ function Bar.Refresh()
   local s = ns.Settings.db
   frame:SetShown(s.barShown)
   Widgets.StyleStatus(statusButton, s.enabled)
+  Widgets.StyleAd(adButton, s.enabled)
   Flat(windowButton, C.panel, C.border)
   groupButton.text:SetText("Gruppe " .. ns.Group:Count())
   Widgets.StyleButton(groupButton, false)
