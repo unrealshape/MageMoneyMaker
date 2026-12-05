@@ -4,7 +4,7 @@ local Inviter = {}
 ns.Inviter = Inviter
 
 local GetTime = GetTime
-local Matcher, Availability, Messages = ns.Matcher, ns.Availability, ns.Messages
+local Matcher, Availability, Messages, Buyers = ns.Matcher, ns.Availability, ns.Messages, ns.Buyers
 local InviteFn = (C_PartyInfo and C_PartyInfo.InviteUnit) or InviteUnit
 
 Inviter.CHANNEL_OF = {
@@ -49,7 +49,19 @@ function Inviter:Start()
   loggedIn = true
 end
 
+local function Invite(sender, short, d, s)
+  recent[sender] = GetTime()
+  InviteFn(sender)
+  Buyers:Remember(sender, d)
+  Messages.Print(short .. " -> " .. Buyers.DestLabel(d) .. " eingeladen")
+  if s.whisperPrice then
+    if d then Messages:Greet(sender, d) else Messages:AskCity(sender) end
+  end
+end
+
 function Inviter:OnChat(event, msg, sender)
+  -- destination answers count even inside the cooldown
+  if event == "CHAT_MSG_WHISPER" and Buyers:Has(sender) then Buyers:Learn(sender, msg) end
   local s = ns.Settings.db
   if not s.enabled or not s.channels[self.CHANNEL_OF[event]] then return end
   if IsSecret(msg) or IsSecret(sender) then return end
@@ -72,25 +84,25 @@ function Inviter:OnChat(event, msg, sender)
   end
 
   local d = Matcher:Destination(text, Availability.available)
-  if not d then return end
-  -- "water and port tb" can still be served with water when the portal cannot
-  if not Availability:IsActive(d) then
-    local service = Matcher:Service(text, Availability.available)
-    if service and Availability:IsActive(service) then d = service end
-  end
-  if not Availability:IsActive(d) then
-    Messages.Debug("Ziel " .. d.name .. " aus" .. (Availability.known[d.key] and "" or " (nicht erlernt)") .. ":", msg)
-    return
+  if not d then
+    if event ~= "CHAT_MSG_WHISPER" then return end
+    if not Matcher:Invite(text) or Matcher:NamesPlace(text) then return end
+  else
+    -- "water and port tb" can still be served with water when the portal cannot
+    if not Availability:IsActive(d) then
+      local service = Matcher:Service(text, Availability.available)
+      if service and Availability:IsActive(service) then d = service end
+    end
+    if not Availability:IsActive(d) then
+      Messages.Debug("Ziel " .. d.name .. " aus" .. (Availability.known[d.key] and "" or " (nicht erlernt)") .. ":", msg)
+      return
+    end
   end
   if UnitInParty(short) or UnitInRaid(short) then return end
 
   local ok, why = CanInvite()
   if not ok then Messages.Debug("nicht eingeladen (" .. why .. "):", short) return end
-
-  recent[sender] = now
-  InviteFn(sender)
-  Messages.Debug("eingeladen:", short, "->", d.name)
-  if s.whisperPrice then Messages:Greet(sender, d) end
+  Invite(sender, short, d, s)
 end
 
 function Inviter:OnRoster()

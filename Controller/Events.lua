@@ -15,6 +15,8 @@ function Events:Changed()
   if self.onChange then self.onChange() end
 end
 
+ns.Buyers.onChange = function() Events:Changed() end
+
 local function RefreshAvailability()
   for _, d in ipairs(Availability:Refresh() or {}) do
     local off = ns.Settings.db.dest[d.key] == false
@@ -66,11 +68,21 @@ function handlers.UNIT_SPELLCAST_SUCCEEDED(unit, _, spellID)
   if Availability:PortalBySpell(spellID) then ns.Stats:Add("portals", 1) end
 end
 
+local function LearnFromGroupChat(msg, sender)
+  if ns.Buyers:Has(sender) then ns.Buyers:Learn(sender, msg) end
+end
+
+handlers.CHAT_MSG_PARTY = LearnFromGroupChat
+handlers.CHAT_MSG_PARTY_LEADER = LearnFromGroupChat
+handlers.CHAT_MSG_RAID = LearnFromGroupChat
+handlers.CHAT_MSG_RAID_LEADER = LearnFromGroupChat
+
 function handlers.GROUP_ROSTER_UPDATE()
   Inviter:OnRoster()
   -- drops pending confirmations if the group is gone
   ns.Group:IsArmed()
   ns.Group:IsLeaveArmed()
+  ns.Buyers:OnRoster()
   Events:Changed()
 end
 
@@ -106,4 +118,7 @@ for event in pairs(handlers) do
 end
 
 -- keeps the cooldown list small
-C_Timer.NewTicker(300, function() Inviter:Purge() end)
+C_Timer.NewTicker(300, function()
+  Inviter:Purge()
+  ns.Buyers:Purge()
+end)

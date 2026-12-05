@@ -129,6 +129,10 @@ function Messages:Greet(target, d)
   }), target)
 end
 
+function Messages:AskCity(target)
+  Whisper(ns.Settings.db.german and "Welche Stadt brauchst du?" or "Which city do you need?", target)
+end
+
 function Messages:Bye(target)
   if not target then return end
   local s = ns.Settings.db

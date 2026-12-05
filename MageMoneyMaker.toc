@@ -12,6 +12,7 @@ Repository\Stats.lua
 Service\Matcher.lua
 Service\Availability.lua
 Service\Messages.lua
+Service\Buyers.lua
 Service\Inviter.lua
 Service\Trade.lua
 Service\Merchant.lua
