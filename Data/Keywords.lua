@@ -6,6 +6,8 @@ ns.Keywords = {
     "mage", "mages", "inv", "invite", "buy", "buying", "any", "anyone", "looking",
     "suche", "brauche", "pls", "plz",
   },
+  invite = { "inv", "invite" },
+  request = { "port", "ports", "portal", "portals", "prt", "mage", "mages" },
   junk = {
     "wts", "selling", "sell", "verkaufe", "offering", "whisper", "pst", "w me",
     "guild", "gilde", "recruit", "recruiting", "tank", "healer", "heal", "dps",

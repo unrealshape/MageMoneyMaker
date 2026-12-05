@@ -8,6 +8,7 @@ local destinations, keywords = ns.Destinations.list, ns.Keywords
 
 -- prebuilt so the chat handler allocates nothing
 local intentList, junkList, strong, weak = {}, {}, {}, {}
+local inviteList, requestList, buyList, placeList = {}, {}, {}, {}
 
 local function padded(...)
   local list = {}
@@ -36,9 +37,22 @@ end
 function Matcher:Rebuild(extraIntent, extraJunk)
   intentList = padded(keywords.intent, extraIntent)
   junkList = padded(keywords.junk, extraJunk)
+  inviteList = padded(keywords.invite)
+  requestList = padded(keywords.request)
+  -- a port word alone must not count as its own buy word
+  local isRequest = {}
+  for _, w in ipairs(keywords.request) do isRequest[w] = true end
+  buyList = {}
+  for _, words in ipairs({ keywords.intent, extraIntent }) do
+    for _, w in ipairs(words) do
+      if not isRequest[lower(w)] then buyList[#buyList + 1] = " " .. lower(w) .. " " end
+    end
+  end
+  placeList = {}
   for _, d in ipairs(destinations) do
     strong[d.key] = padded(keywords.dest[d.key].strong)
     weak[d.key] = padded(keywords.dest[d.key].weak)
+    for _, w in ipairs(strong[d.key]) do placeList[#placeList + 1] = w end
   end
 end
 
@@ -48,6 +62,18 @@ end
 
 function Matcher:Intent(text)
   return hasAny(text, intentList)
+end
+
+function Matcher:Invite(text)
+  return hasAny(text, inviteList)
+end
+
+function Matcher:Request(text)
+  return hasAny(text, requestList) and hasAny(text, buyList)
+end
+
+function Matcher:NamesPlace(text)
+  return hasAny(text, placeList)
 end
 
 function Matcher:Destination(text, available)
