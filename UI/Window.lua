@@ -129,12 +129,19 @@ local function CreateTabs()
   Line(frame, -(HEAD_H + TABS_H))
 end
 
+-- only switched on by hand can a service be active without its spell; buyers are invited
+-- all the same, but the mage cannot cast it
+local function OnWithoutSpell(d)
+  return ns.Availability:IsActive(d) and not ns.Availability.known[d.key]
+end
+
 local function ShowIconTooltip(b)
   local d = b.dest
   local active = ns.Availability:IsActive(d)
+  local warn = OnWithoutSpell(d)
   local state
   if not ns.Availability.known[d.key] then
-    state = "Nicht erlernt"
+    state = warn and "An - manuell" or "Nicht erlernt"
   elseif ns.Settings.db.dest[d.key] ~= nil then
     state = active and "An - manuell" or "Aus - manuell"
   else
@@ -143,6 +150,9 @@ local function ShowIconTooltip(b)
   GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
   GameTooltip:AddLine(d.service and "Wasser verkaufen" or ("Portal: " .. d.name), 1, 1, 1)
   GameTooltip:AddLine(state, 0.96, 0.76, 0.32)
+  if warn then
+    GameTooltip:AddLine("Zauber nicht erlernt: Käufer werden trotzdem eingeladen.", C.red[1], C.red[2], C.red[3], true)
+  end
   GameTooltip:AddLine("Linksklick: an oder aus.", 0.7, 0.7, 0.72, true)
   GameTooltip:AddLine("Rechtsklick: automatisch (aktiv, sobald erlernt).", 0.7, 0.7, 0.72, true)
   GameTooltip:Show()
@@ -432,7 +442,7 @@ local function RefreshOverview()
   for _, b in ipairs(icons) do
     local active = ns.Availability:IsActive(b.dest)
     if active then
-      Flat(b, C.accentBg, C.accent)
+      Flat(b, C.accentBg, OnWithoutSpell(b.dest) and C.red or C.accent)
     else
       Flat(b, C.panel, C.border)
     end

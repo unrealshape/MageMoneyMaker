@@ -167,6 +167,9 @@ function methods.SetTextColor(self, r, g, b, a) self._color = { r, g, b, a } end
 -- replaces the no-op from the list at the top, so that a test can tell whether a frame hears the mouse
 function methods.EnableMouse(self, enabled) self._mouse = enabled and true or false end
 
+-- the same for the border colour, which marks a state that is otherwise easy to overlook
+function methods.SetBackdropBorderColor(self, r, g, b, a) self._border = { r, g, b, a } end
+
 function methods.SetOwner(self, owner) self._owner, self._lines = owner, {} end
 function methods.IsOwned(self, owner) return self._owner == owner end
 function methods.AddLine(self, text) self._lines[#self._lines + 1] = text end

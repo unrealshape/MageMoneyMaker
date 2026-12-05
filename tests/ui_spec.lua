@@ -565,3 +565,72 @@ test("tabs share the inner width whatever the requests label says", function()
   for _, name in ipairs(senders) do MageMoneyMaker.Requests:Dismiss(name) end
   expectTabsFit(w, "Anfragen")
 end)
+
+local UNLEARNED = "Zauber nicht erlernt: Käufer werden trotzdem eingeladen."
+
+test("a service on by hand without its spell is flagged in red", function()
+  local w = open()
+  local C = MageMoneyMaker.Widgets.C
+  local tile = w:byText("TB")
+  eq(tile._border, C.border)
+  eq(tileState(w, "TB"), "Nicht erlernt")
+  click(w, "TB")
+  eq(w:db().settings.dest.TB, true)
+  eq(tile._border, C.red)
+  -- the click refreshes the open tooltip
+  eq(w:tooltip(), { "Portal: Donnerfels", "An - manuell", UNLEARNED,
+    "Linksklick: an oder aus.", "Rechtsklick: automatisch (aktiv, sobald erlernt)." })
+  click(w, "TB", "RightButton")
+  eq(tile._border, C.border)
+  eq(w:tooltip()[2], "Nicht erlernt")
+  eq(#w:tooltip(), 4)
+end)
+
+test("switching an unlearned service off again takes the flag away", function()
+  local w = open()
+  local C = MageMoneyMaker.Widgets.C
+  local tile = w:byText("TB")
+  click(w, "TB")
+  click(w, "TB")
+  eq(w:db().settings.dest.TB, false)
+  eq(tile._border, C.border)
+  eq(w:tooltip()[2], "Nicht erlernt")
+end)
+
+test("learning the spell takes the flag away", function()
+  local w = open()
+  local C = MageMoneyMaker.Widgets.C
+  local tile = w:byText("TB")
+  click(w, "TB")
+  eq(tile._border, C.red)
+  w:learn(11420)
+  eq(tile._border, C.accent)
+  eq(tileState(w, "TB"), "An - manuell")
+  eq(#w:tooltip(), 4)
+end)
+
+test("learned services never show the flag", function()
+  local w = open()
+  local C = MageMoneyMaker.Widgets.C
+  local org = w:byText("Org")
+  eq(org._border, C.accent)
+  eq(tileState(w, "Org"), "An")
+  eq(#w:tooltip(), 4)
+  click(w, "Org")
+  eq(org._border, C.border)
+  click(w, "Org")
+  eq(org._border, C.accent)
+  eq(tileState(w, "Org"), "An - manuell")
+  eq(#w:tooltip(), 4)
+end)
+
+test("the water tile is flagged like a portal", function()
+  local w = open({ known = {} })
+  local C = MageMoneyMaker.Widgets.C
+  local tile = w:byText("Wasser")
+  eq(tile._border, C.border)
+  click(w, "Wasser")
+  eq(tile._border, C.red)
+  eq(w:tooltip()[1], "Wasser verkaufen")
+  eq(w:tooltip()[3], UNLEARNED)
+end)
