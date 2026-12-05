@@ -416,6 +416,7 @@ end
 local f = CreateFrame("Frame")
 FP.frame = f
 local lastGroupSize = 0
+local loggedIn = false
 
 f:SetScript("OnEvent", function(_, event, ...)
   if EVENT_CHANNEL[event] then
@@ -442,6 +443,7 @@ f:SetScript("OnEvent", function(_, event, ...)
     FP:RefreshAvailability()
     if BuyMerchantItem then hooksecurefunc("BuyMerchantItem", OnBuyMerchantItem) end
     lastGroupSize = IsInGroup() and GetNumGroupMembers() or 0
+    loggedIn = true
     if ns.UI_Create then ns.UI_Create() end
     Print("geladen. |cffffff00/mmm|r öffnet das Fenster. Scanner ist "
       .. (MageMoneyMakerDB.settings.enabled and "|cff00ff00AN|r" or "|cffff0000AUS|r") .. ".")
@@ -481,7 +483,7 @@ f:SetScript("OnEvent", function(_, event, ...)
 
   elseif event == "GROUP_ROSTER_UPDATE" then
     local n = IsInGroup() and GetNumGroupMembers() or 0
-    if n > lastGroupSize and lastGroupSize > 0 and MageMoneyMakerDB.settings.joinSound then
+    if loggedIn and n > lastGroupSize and MageMoneyMakerDB.settings.joinSound then
       PlaySound(SOUNDKIT and SOUNDKIT.READY_CHECK or 8960, "Master")
     end
     lastGroupSize = n
