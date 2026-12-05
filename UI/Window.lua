@@ -9,7 +9,7 @@ local FlowChips, StyleChip = Widgets.FlowChips, Widgets.StyleChip
 local Window = {}
 ns.Window = Window
 
-local frame, statusPill, segButtons, netValue, netLabel, metaText
+local frame, statusPill, segButtons, netValue, metaText
 local kpi, tiles = {}, {}
 local period = "session"
 
@@ -109,7 +109,7 @@ local function CreatePeriodSwitch(y)
 end
 
 local function CreateMetrics(y)
-  netLabel = Text(frame, 10, C.muted)
+  local netLabel = Text(frame, 10, C.muted)
   netLabel:SetPoint("TOPLEFT", PAD, y)
   netLabel:SetText("NETTOGEWINN")
   netValue = Text(frame, 22, C.text)

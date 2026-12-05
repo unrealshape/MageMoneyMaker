@@ -46,7 +46,6 @@ local function Line(parent, y)
   t:SetHeight(1)
   t:SetPoint("TOPLEFT", 0, y)
   t:SetPoint("TOPRIGHT", 0, y)
-  return t
 end
 
 local function Section(parent, label, y)
@@ -78,7 +77,7 @@ local function Chip(parent, label, get, set, tip)
   b.text:SetPoint("CENTER")
   b.text:SetText(label)
   b:SetSize(math.ceil(b.text:GetStringWidth()) + 22, 22)
-  b.get, b.set = get, set
+  b.get = get
   b:SetScript("OnClick", function() set(not get()); Changed() end)
   if tip then Tooltip(b, label, tip) end
   Widgets.chips[#Widgets.chips + 1] = b
