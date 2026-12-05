@@ -22,7 +22,18 @@ Settings.defaults = {
   extraIntent = {},
   debug      = false,
   barShown   = true,
+  scale      = 100,
 }
+
+Settings.SCALE_MIN, Settings.SCALE_MAX, Settings.SCALE_STEP = 70, 130, 5
+
+-- percent value on the slider grid; NaN is the only value unequal to itself
+function Settings.SnapScale(value)
+  if type(value) ~= "number" or value ~= value then return Settings.defaults.scale end
+  local step = Settings.SCALE_STEP
+  local snapped = math.floor(value / step + 0.5) * step
+  return math.max(Settings.SCALE_MIN, math.min(Settings.SCALE_MAX, snapped))
+end
 
 local function TableOr(v) return type(v) == "table" and v or {} end
 
@@ -44,6 +55,7 @@ local function Sanitize(s)
   end
   -- NaN fails this comparison too
   if s.cooldown and not (s.cooldown >= 0) then s.cooldown = nil end
+  if s.scale ~= nil then s.scale = Settings.SnapScale(s.scale) end
   for _, key in ipairs({ "dest", "channels" }) do
     for k, v in pairs(s[key] or {}) do
       if type(v) ~= "boolean" then s[key][k] = nil end
