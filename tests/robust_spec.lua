@@ -189,7 +189,7 @@ end)
 
 local function system(w, msg) w:fire("CHAT_MSG_SYSTEM", msg) end
 
-test("a buyer who is already grouped moves to the request list and may ask again", function()
+test("a buyer who is already grouped moves to the request list and keeps the cooldown", function()
   local w = Wow.boot()
   ask(w, "Buyer")
   local sent = #w.sent
@@ -201,22 +201,20 @@ test("a buyer who is already grouped moves to the request list and may ask again
   eq(linesWith(w, "Anfrage:"), 0)
   eq(#w.sent, sent)
   ask(w, "Buyer")
+  eq(w.invites, { "Buyer" })
+  w:advance(60)
+  ask(w, "Buyer")
   eq(w.invites, { "Buyer", "Buyer" })
 end)
 
-test("a declined or unknown buyer is only freed", function()
+test("a failed invite is matched to the buyer without the surname", function()
   for _, format in ipairs({ "%s declines your group invitation.", "Cannot find player '%s'." }) do
     local w = Wow.boot()
-    w:db().settings.debug = true
     ask(w, "Buyer Smith")
     local sent = #w.sent
     system(w, string.format(format, "Buyer"))
     eq(M().Buyers:Has("Buyer Smith"), false, format)
-    eq(M().Requests:Count(), 0)
     eq(#w.sent, sent)
-    ok(linesWith(w, "[debug]") > 0)
-    ask(w, "Buyer Smith")
-    eq(#w.invites, 2, format)
   end
 end)
 

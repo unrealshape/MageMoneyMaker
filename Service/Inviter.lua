@@ -16,12 +16,18 @@ Inviter.CHANNEL_OF = {
 }
 
 Inviter.MAX_PER_MINUTE = 10
+Inviter.DECLINE_SECONDS = 600
 
 local CONVERTING = "Gruppe wird Schlachtzug"
 local LIMITED = "Limit " .. Inviter.MAX_PER_MINUTE .. " pro Minute"
 local REFUSED = "Client blockiert"
+local DECLINED = "hat abgelehnt"
 
 local recent = {}
+-- Names.Key -> time the buyer declined an invite
+local declined = {}
+-- Names.Key of buyers who were in another group; they may ask once more inside the cooldown
+local leftGroup = {}
 local playerKey
 local lastGroupSize = 0
 local loggedIn = false
@@ -94,6 +100,11 @@ function Inviter:Start()
   end
 end
 
+local function AsksAgain(msg)
+  local text = Matcher.Normalize(msg)
+  return Matcher:Invite(text) and not Matcher:Refusal(text)
+end
+
 -- a click on "Einladen" is the mage's decision, so it is neither limited nor counted;
 -- returns false when the client refused the call while it ran
 local function Invite(sender, short, d, s, clicked, msg)
@@ -132,10 +143,16 @@ function Inviter:OnChat(event, msg, sender, guid)
   if Names.Same(key, playerKey) then return end
 
   local now = GetTime()
+  local declinedAt = declined[key]
+  local hasDeclined = declinedAt and now - declinedAt < Inviter.DECLINE_SECONDS
   local last = recent[key]
-  if last and now - last < s.cooldown then
-    Messages.Debug("ignoriert (Cooldown):", msg)
-    return
+  -- a buyer who declined is only listed, so the cooldown has nothing to protect
+  if last and now - last < s.cooldown and not hasDeclined then
+    if not (leftGroup[key] and event == "CHAT_MSG_WHISPER" and AsksAgain(msg)) then
+      Messages.Debug("ignoriert (Cooldown):", msg)
+      return
+    end
+    leftGroup[key] = nil
   end
 
   local text = Matcher.Normalize(msg)
@@ -172,6 +189,8 @@ function Inviter:OnChat(event, msg, sender, guid)
   local ok, why
   if invitesBlocked then
     ok, why = false, REFUSED
+  elseif hasDeclined then
+    ok, why = false, DECLINED
   elseif OverLimit(now) then
     ok, why = false, LIMITED
   else
@@ -233,17 +252,26 @@ function Inviter:OnInviteFailed(name, reason)
   local sender, dest, msg = Buyers:Open(name)
   if not sender then return false end
   local key = Names.Key(sender)
-  for stored in pairs(recent) do
-    if Names.Same(stored, key) then recent[stored] = nil end
-  end
   Buyers:Forget(sender)
   local short = Ambiguate(sender, "none")
-  if reason == "grouped" then
-    ns.Requests:Add(sender, msg or "", dest, true)
-    Messages.Print(short .. " ist schon in einer Gruppe - steht unter Anfragen.")
-  else
-    Messages.Debug("Einladung nicht angenommen (" .. reason .. "):", short)
+  -- the cooldown stays unless nobody was reached: the buyer must not be invited again at once
+  if reason == "declined" then
+    declined[key] = GetTime()
+    Messages.Debug("Einladung abgelehnt:", short)
+    return true
   end
+  local what
+  if reason == "grouped" then
+    leftGroup[key] = true
+    what = " ist schon in einer Gruppe"
+  else
+    for stored in pairs(recent) do
+      if Names.Same(stored, key) then recent[stored] = nil end
+    end
+    what = " konnte nicht eingeladen werden"
+  end
+  ns.Requests:Add(sender, msg or "", dest, true)
+  Messages.Print(short .. what .. " - steht unter Anfragen.")
   return true
 end
 
@@ -259,6 +287,9 @@ end
 function Inviter:Purge()
   local now = GetTime()
   for k, t in pairs(recent) do
-    if now - t > math.max(600, ns.Settings.db.cooldown) then recent[k] = nil end
+    if now - t > math.max(600, ns.Settings.db.cooldown) then recent[k], leftGroup[k] = nil, nil end
+  end
+  for k, t in pairs(declined) do
+    if now - t >= self.DECLINE_SECONDS then declined[k] = nil end
   end
 end
