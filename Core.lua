@@ -187,7 +187,9 @@ end
 
 local function normalize(msg)
   msg = lower(msg)
-  msg = gsub(msg, "|h.-|h", " ")
+  -- only spell links say what is wanted; item or quest names would cause false hits
+  msg = gsub(msg, "|hspell:.-|h(.-)|h", " %1 ")
+  msg = gsub(msg, "|h.-|h.-|h", " ")
   msg = gsub(msg, "[%p%c]", " ")
   msg = gsub(msg, "%s+", " ")
   return " " .. msg .. " "

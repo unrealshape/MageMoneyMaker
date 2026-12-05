@@ -268,3 +268,25 @@ test("without active water the unserved portal is explained", function()
   eq(#w.invites, 0)
   has(w.printed[#w.printed], "Ziel Donnerfels aus (nicht erlernt)")
 end)
+
+local function link(kind, name)
+  return "|cffffffff|H" .. kind .. "|h[" .. name .. "]|h|r"
+end
+
+test("item and quest link names are not matched", function()
+  noInvite("WTB " .. link("item:7080::::", "Essence of Water"))
+  noInvite("LF " .. link("item:5996::::", "Elixir of Water Breathing"))
+  noInvite("need help " .. link("quest:123:10", "Report to Orgrimmar"))
+end)
+
+test("a spell link name is matched", function()
+  local w = Wow.boot()
+  channel(w, "WTB |Hspell:11417|h[Portal: Orgrimmar]|h")
+  eq(w.invites, { "Buyer" })
+end)
+
+test("words between two item links still count", function()
+  local w = Wow.boot()
+  channel(w, "wtb " .. link("item:1::::", "Thing") .. " port org " .. link("item:2::::", "Other"))
+  eq(w.invites, { "Buyer" })
+end)
