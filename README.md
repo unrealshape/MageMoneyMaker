@@ -6,7 +6,7 @@ An addon for WoW: Forever (patch 1.60.1, interface 16001) for mages who sell por
 
 The addon has not been tested in game. Its logic has only been checked by the included tests, which run against a stand-in for the game API.
 
-The mini bar has not been tried in game either, including how it drags and how its buttons look.
+The mini bar, the window and the group controls have not been tried in game either, including how they look, drag and scale.
 
 These points are still open:
 
@@ -14,19 +14,22 @@ These points are still open:
 - what the trade channel is called
 - whether whispers can be sent without a key press or click
 - in which order the client fires the events at the end of a trade
+- whether WoW: Forever allows kicking players and leaving the group from an addon button, and whether a raid assistant may kick
 
 ## What it does
 
 - Invites a player who asks for a portal or water in chat, while the chat event is being handled and without a delay. It reads trade and other channels, say, yell and whispers, and each source can be switched off.
 - Ignores messages that contain words typical of sellers or group searches. Outside of whispers a message also needs a buy word such as `wtb`, `lf`, `need` or `port`. For whispers that requirement is optional and off by default.
-- Lets you choose the services: one tile per portal city of your faction and one for water. By default a service is active when the spell is learned (for water, any rank). You can override this by hand, which also allows switching on a spell that is not learned.
+- Lets you choose the services: one icon per portal city of your faction and one for water. By default a service is active when the spell is learned (for water, any rank). You can override this by hand, which also allows switching on a spell that is not learned.
 - Whispers a greeting with the price to the invited player.
 - Whispers a farewell after a completed trade in which the other player paid gold. Greeting and farewell can each be switched off.
 - Posts an advert with the active services and prices to the trade channel when you press a button. The client only allows public chat messages from a click or key press, so this cannot be automatic. If no trade channel is found, the advert is yelled instead.
 - Counts income from completed trades.
 - Counts what you spend on Runes of Portals and Runes of Teleportation at merchants.
 - Shows net profit, income, rune costs, portals cast, paid trades and runes bought for the current session, today or in total. The session figures are lost on reload or logout.
-- Shows a small movable bar with a status button, an advert button and a button for the window.
+- Keeps everything in a compact window with three tabs: overview, texts and options. The window can be sized from 70 to 130 %.
+- Lists the other group members in the window and in a dropdown of the mini bar. You can kick one player, kick all (a second click within 3 seconds confirms) or leave the group. Kicking needs group leadership, or in a raid the assistant role. Nothing is kicked or left automatically.
+- Shows a small movable bar with a status button, an advert button, a group button and a button for the window.
 - Optionally plays a sound when someone joins the group, and converts a full party into a raid.
 
 An invitation is only sent if you are not in a group, or are its leader or assistant and there is room. After inviting a player, further requests from that player are ignored for 60 seconds by default.
@@ -42,9 +45,15 @@ An invitation is only sent if you are not in a group, or are its leader or assis
 
 `/mmm` opens and closes the window. Drag the header to move it. The button in the header (`Aktiv` or `Pausiert`) turns inviting on and off.
 
-The mini bar is shown after login. Its buttons turn inviting on and off (`Aktiv` or `Pausiert`), post the advert (`Werbung`, with the same preview on hover as in the window) and open or close the window (`Fenster`). Drag it by the dotted grip or its border; the position is saved. Escape does not close it. Hide or show it with the `Mini-Leiste` option in the window or with `/mmm leiste`.
+The window has three tabs. `Übersicht` holds the service icons, the statistics for `Sitzung`, `Heute` or `Gesamt`, the runes in your bags, the group list and the advert button. `Texte` holds prices, greeting and farewell. `Optionen` holds the chat sources, the behaviour options, the size slider and the session reset.
 
-Service tiles: left click switches a service on or off, right click returns it to automatic. A spell you learn later becomes active on its own unless you switched that service off by hand.
+To change the size, drag the dotted corner at the bottom right or use the `Größe` slider on `Optionen` (70 to 130 % in steps of 5). The size is saved.
+
+The group list shows five players per page; `<` and `>` turn the page in larger groups. `×` removes that player. `Alle kicken` asks for a second click (`Wirklich alle?`) within 3 seconds. `Gruppe verlassen` leaves the group. Disabled buttons explain the reason on hover. A player whose name the client hides is shown as `Unbekannt` and cannot be kicked.
+
+The mini bar is shown after login. Its buttons turn inviting on and off (`Aktiv` or `Pausiert`), post the advert (`Werbung`, with the same preview on hover as in the window), open the group list (`Gruppe N`, where N counts the other members; the leave button there is `Verlassen`) and open or close the window (`Fenster`). Drag it by the dotted grip or its border; the position is saved. Escape does not close it. Hide or show it with the `Mini-Leiste` option on the `Optionen` tab or with `/mmm leiste`.
+
+Service icons: left click switches a service on or off, right click returns it to automatic; hovering shows the name and state. A spell you learn later becomes active on its own unless you switched that service off by hand.
 
 Price fields: a plain number is read as gold, so `1` means `1g`. Other text such as `1g 50s` is used as written. The defaults are `1g` per portal and `20s` per stack of water.
 
