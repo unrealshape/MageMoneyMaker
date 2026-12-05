@@ -83,6 +83,18 @@ function methods.CreateFontString(self)
   return fs
 end
 
+local ANCHORS = set("TOPLEFT TOP TOPRIGHT LEFT CENTER RIGHT BOTTOMLEFT BOTTOM BOTTOMRIGHT")
+
+-- the client throws on an unknown anchor name or an offset that is not a finite number
+local function checkPoint(point, relativePoint, x, y)
+  assert(ANCHORS[point], "SetPoint: unknown anchor " .. tostring(point))
+  assert(ANCHORS[relativePoint], "SetPoint: unknown relative anchor " .. tostring(relativePoint))
+  for _, offset in ipairs({ x or 0, y or 0 }) do
+    assert(type(offset) == "number" and offset == offset and math.abs(offset) < math.huge,
+      "SetPoint: bad offset " .. tostring(offset))
+  end
+end
+
 function methods.SetPoint(self, point, a, b, c, d)
   local relativeTo, relativePoint, x, y
   if type(a) == "number" then
@@ -90,6 +102,7 @@ function methods.SetPoint(self, point, a, b, c, d)
   else
     relativeTo, relativePoint, x, y = a, b or point, c or 0, d or 0
   end
+  checkPoint(point, relativePoint, x, y)
   local entry = { point, relativeTo, relativePoint, x or 0, y or 0 }
   if point == "TOPLEFT" and relativeTo == UIParent and relativePoint == "BOTTOMLEFT" then
     self._left, self._top = x, y

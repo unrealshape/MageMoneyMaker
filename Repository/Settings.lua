@@ -48,6 +48,23 @@ local function CopyDefaults(src, dst)
   end
 end
 
+local ANCHORS = {
+  TOPLEFT = true, TOP = true, TOPRIGHT = true, LEFT = true, CENTER = true,
+  RIGHT = true, BOTTOMLEFT = true, BOTTOM = true, BOTTOMRIGHT = true,
+}
+local OFFSET_LIMIT = 10000
+
+-- NaN fails the equality test, infinity the range test
+local function IsOffset(v)
+  return type(v) == "number" and v == v and math.abs(v) <= OFFSET_LIMIT
+end
+
+-- SetPoint throws on an unknown anchor or a non-finite offset, which would abort the login
+local function IsPosition(p)
+  return type(p) == "table" and ANCHORS[p[1]] == true and ANCHORS[p[2]] == true
+    and IsOffset(p[3]) and IsOffset(p[4])
+end
+
 -- saved variables may come from an older version or a manual edit
 local function Sanitize(s)
   for k, default in pairs(Settings.defaults) do
@@ -69,11 +86,7 @@ local function Sanitize(s)
     s[key] = words
   end
   for _, key in ipairs({ "pos", "barPos" }) do
-    local p = s[key]
-    if not (type(p) == "table" and type(p[1]) == "string" and type(p[2]) == "string"
-      and type(p[3]) == "number" and type(p[4]) == "number") then
-      s[key] = nil
-    end
+    if not IsPosition(s[key]) then s[key] = nil end
   end
 end
 
