@@ -43,7 +43,7 @@ end)
 
 test("nothing is advertised without an active service", function()
   local w = Wow.boot({ known = {} })
-  eq(preview(w), "–")
+  eq(preview(w), "-")
   eq(#w.sent, 0)
   eq(#w.blocked, 0)
 end)

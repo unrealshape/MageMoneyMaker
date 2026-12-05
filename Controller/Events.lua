@@ -26,7 +26,7 @@ local function RefreshAvailability()
   for _, d in ipairs(Availability:Refresh() or {}) do
     local off = ns.Settings.db.dest[d.key] == false
     Print("Neu gelernt: " .. d.name
-      .. (off and " – bleibt aus (von Hand ausgeschaltet)." or " – Einladungen dafür sind jetzt aktiv."))
+      .. (off and " - bleibt aus (von Hand ausgeschaltet)." or " - Einladungen dafür sind jetzt aktiv."))
   end
 end
 

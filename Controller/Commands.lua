@@ -154,11 +154,11 @@ function Commands:Run(input)
     ns.Stats:ResetSession()
     Print("Sitzungsstatistik zurückgesetzt.")
   elseif cmd == "werbung" then
-    local m = ns.Messages:BuildAd(); Print("Vorschau: " .. (m or "–"))
+    local m = ns.Messages:BuildAd(); Print("Vorschau: " .. (m or "-"))
   elseif cmd == "check" then
     self:SelfCheck()
   else
-    Print("/mmm – Fenster | /mmm werbung (Vorschau) | /mmm on|off | /mmm leiste | /mmm debug | /mmm junk <wort> | /mmm kauf <wort> | /mmm cd <sek> | /mmm reset | /mmm check (Selbstprüfung)")
+    Print("/mmm - Fenster | /mmm werbung (Vorschau) | /mmm on|off | /mmm leiste | /mmm debug | /mmm junk <wort> | /mmm kauf <wort> | /mmm cd <sek> | /mmm reset | /mmm check (Selbstprüfung)")
   end
 end
 

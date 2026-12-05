@@ -16,22 +16,30 @@ These points are still open:
 - in which order the client fires the events at the end of a trade
 - whether WoW: Forever allows kicking players and leaving the group from an addon button, and whether a raid assistant may kick
 - whether whispers from an invited player reach the addon while that player is in the group
+- in which form the client delivers the sender name in chat (with or without a surname, with a hyphen or a space)
 - whether the trade channel posts the quote characters in the advert unchanged
+
+`/mmm check` shows what the client offers. If something does not work, switch on `/mmm debug` and report the output together with the message that was not handled as expected.
 
 ## What it does
 
 - Invites a player who asks for a portal or water in chat, while the chat event is being handled and without a delay. It reads trade and other channels, say, yell and whispers, and each source can be switched off.
-- Invites at once when a whisper says `inv` or `invite` without naming a city, then whispers `Which city do you need?` (German with the `Deutsch` option; not sent when the greeting is switched off). `inv` alone in public chat never invites.
-- Ignores messages that contain words typical of sellers or group searches. Outside of whispers a message also needs a buy word such as `wtb`, `lf`, `need` or `port`. For whispers that requirement is optional and off by default.
+- Invites in public chat only for a clear request: a service word with a destination (`wtb port org`, `port to uc`), a short message of a buy word and a city (`wtb org`), or water with a buy word. A city after `in`, `at` or `from` is where the buyer is, not where they want to go, and does not count as a destination.
+- Puts an unclear request (for example `anyone port?` without a city) on the request list instead of inviting; the detected destination is shown in the row and the mage invites with one click.
+- Ignores messages that contain words typical of sellers (including the adverts of other mages), thanks, summon requests and group searches. Outside of whispers a message also needs a buy word such as `wtb`, `lf`, `need` or `port`. For whispers that requirement is optional and off by default.
+- Invites at once when a whisper says `inv` or `invite`, or asks like `port pls`, without naming a city, then whispers `Which city do you need?` (German with the `Deutsch` option; not sent when the greeting is switched off). When the player answers with a city, the addon whispers the price. `inv` alone in public chat never invites.
+- Sends at most 10 automatic invitations per minute. Further buyers wait on the request list. The same happens when the group is full: with the `Auto-Raid` option (off by default) the addon first converts a full party into a raid, and the waiting buyer is invited by a click afterwards.
+- If the game client blocks an automatic invitation or whisper, the addon says so in the chat window. From then on buyers wait on the request list and a click invites them; automatic greetings and farewells are dropped, while the whispers that follow a click still go out.
 - Lets you choose the services: one icon per portal city of your faction and one for water. By default a service is active when the spell is learned (for water, any rank). You can override this by hand, which also allows switching on a spell that is not learned.
 - Whispers a greeting with the price to the invited player.
 - Remembers where each invited player wants to go and shows it next to their name in the group list, or `?` while unknown. It is filled or updated from their later whispers and party or raid chat. It is not saved, and it is forgotten when they leave the group, or some time after five minutes if they never join.
-- Collects portal requests from public chat, say and yell that name no city, without inviting. The list is shown newest first with at most five entries, one per player, and each is gone after two minutes. `Einladen` invites the player and asks for the city, `×` discards the request.
+- Collects portal requests from public chat, say and yell that name no city, without inviting. The list is shown newest first with at most five entries, one per player, and each is gone after two minutes. Each row shows the detected destination, if there is one. `Einladen` invites the player (and asks for the city if it is still unknown, or whispers the price), `x` discards the request.
 - While paused it sends no invitations and no whispers, empties the request list, collects no new requests and disables the advert button. The group buttons, income and rune counting keep working.
 - Whispers a farewell after a completed trade in which the other player paid gold. Greeting and farewell can each be switched off.
 - Posts an advert with the active services and prices to the trade channel when you press a button. The client only allows public chat messages from a click or key press, so this cannot be automatic. If no trade channel is found, the advert is yelled instead.
-- Counts income from completed trades.
-- Counts what you spend on Runes of Portals and Runes of Teleportation at merchants.
+- Counts income from completed trades: the gold you received minus the gold you gave, booked once per trade. Only a trade with a positive amount counts.
+- Counts what you spend on Runes of Portals and Runes of Teleportation at merchants. A purchase is booked only when the gold taken from you matches its price exactly.
+- Handles player names with a surname.
 - Shows net profit, income, rune costs, portals cast, paid trades and runes bought for the current session, today or in total. The session figures are lost on reload or logout.
 - Keeps everything in a compact window with four tabs: overview, texts, options and requests. The window can be sized from 70 to 130 %.
 - Lists the other group members in the window and in a dropdown of the mini bar. You can kick one player, kick all (a second click within 3 seconds confirms) or leave the group. Kicking needs group leadership, or in a raid the assistant role. Nothing is kicked or left automatically.
@@ -58,13 +66,13 @@ The advert lists the active services and prices and ends with `Whisper 'inv' for
 
 To change the size, drag the dotted corner at the bottom right or use the `Größe` slider on `Optionen` (70 to 130 % in steps of 5). The size is saved.
 
-The group list shows five players per page; `<` and `>` turn the page in larger groups. `×` removes that player. `Alle kicken` asks for a second click (`Wirklich alle?`) within 3 seconds. `Gruppe verlassen` leaves the group after a second click (`Wirklich verlassen?`) within 3 seconds. The `×` tooltip names the player; right after a row changes, its `×` ignores clicks for half a second. Disabled buttons explain the reason on hover. A player whose name the client hides is shown as `Unbekannt` and cannot be kicked.
+The group list shows five players per page; `<` and `>` turn the page in larger groups. `x` removes that player. `Alle kicken` asks for a second click (`Wirklich alle?`) within 3 seconds. `Gruppe verlassen` leaves the group after a second click (`Wirklich verlassen?`) within 3 seconds. A second click within the first half second is ignored, so a double click does not confirm. The `x` tooltip names the player; right after a row changes, its `x` ignores clicks for half a second. Disabled buttons explain the reason on hover. A player whose name the client hides is shown as `Unbekannt` and cannot be kicked.
 
 The mini bar is shown after login. Its buttons turn inviting on and off (`Aktiv` or `Pausiert`), post the advert (`Werbung`, with the same preview on hover as in the window), open the group list (`Gruppe N`, where N counts the other members; the leave button there is `Verlassen`), open the request list (`Anfragen N`; only one of the two lists is open at a time) and open or close the window (`Fenster`). Drag it by the dotted grip or its border; the position is saved. Escape does not close it. Hide or show it with the `Mini-Leiste` option on the `Optionen` tab or with `/mmm leiste`.
 
 Service icons: left click switches a service on or off, right click returns it to automatic; hovering shows the name and state. A spell you learn later becomes active on its own unless you switched that service off by hand.
 
-Price fields: a plain number is read as gold, so `1` means `1g`. Other text such as `1g 50s` is used as written. The defaults are `1g` per portal and `20s` per stack of water.
+Price fields: a plain number is read as gold, so `1` means `1g`. Other text such as `1g 50s` is used as written. The defaults are `1g` per portal and `20s` per stack of water. Escape in a text field restores the saved text.
 
 The greeting (`Begrüßung`) and farewell (`Abschied`) texts can be edited. The greeting accepts these placeholders:
 
@@ -92,6 +100,7 @@ The farewell accepts `{name}` only. Messages longer than 255 bytes are cut off.
 | `/mmm kauf <word>` | add a buy word |
 | `/mmm cd <seconds>` | set the cooldown per player, a whole number from 0 |
 | `/mmm reset` | reset the session statistics |
+| `/mmm check` | self check: prints which game functions the client offers (invite, chat, kick, leave, raid conversion, merchant and item functions, spell lookup), whether `ERR_TRADE_COMPLETE` exists, the joined trade channel, the spell IDs of every service and whether each is learned, and whether inviting is on and which chat sources are read. Nothing is sent or changed. |
 
 Any other input prints the list of commands. There is no command to remove an added word.
 

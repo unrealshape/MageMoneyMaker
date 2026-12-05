@@ -3,7 +3,7 @@
 ## Notes: Magier-Service: lädt Portal- und Wasser-Käufer sofort ein, flüstert Preise, postet Werbung und zählt Gewinn.
 ## Author: unrealshape
 ## X-License: All Rights Reserved
-## Version: 1.8.0
+## Version: 1.9.0
 ## SavedVariables: MageMoneyMakerDB
 
 Data\Destinations.lua
