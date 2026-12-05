@@ -1,0 +1,91 @@
+local ADDON, ns = ...
+
+local Events = {}
+ns.Events = Events
+_G.MageMoneyMaker = ns
+
+local Print = ns.Messages.Print
+local Availability, Inviter, Trade, Merchant = ns.Availability, ns.Inviter, ns.Trade, ns.Merchant
+
+local function IsSecret(v)
+  return issecretvalue and issecretvalue(v) or false
+end
+
+function Events:Changed()
+  if self.onChange then self.onChange() end
+end
+
+local function RefreshAvailability()
+  for _, d in ipairs(Availability:Refresh() or {}) do
+    local off = ns.Settings.db.dest[d.key] == false
+    Print("Neu gelernt: " .. d.name
+      .. (off and " – bleibt aus (von Hand ausgeschaltet)." or " – Einladungen dafür sind jetzt aktiv."))
+  end
+end
+
+local handlers = {}
+
+function handlers.ADDON_LOADED(name)
+  if name ~= ADDON then return end
+  ns.Settings:Load()
+  ns.Stats:Load()
+  ns.Matcher:Rebuild(ns.Settings.db.extraIntent, ns.Settings.db.extraJunk)
+end
+
+function handlers.PLAYER_LOGIN()
+  Inviter:Start()
+  Merchant:Start()
+  RefreshAvailability()
+  if Events.onLogin then Events.onLogin() end
+  Print("geladen. |cffffff00/mmm|r öffnet das Fenster. Scanner ist "
+    .. (ns.Settings.db.enabled and "|cff00ff00AN|r" or "|cffff0000AUS|r") .. ".")
+end
+
+function handlers.SPELLS_CHANGED()
+  RefreshAvailability()
+  Events:Changed()
+end
+
+function handlers.TRADE_SHOW() Trade:Open() end
+function handlers.TRADE_MONEY_CHANGED() Trade:UpdateMoney() end
+function handlers.TRADE_ACCEPT_UPDATE() Trade:UpdateMoney() end
+
+function handlers.UI_INFO_MESSAGE(_, msg)
+  if IsSecret(msg) then return end
+  if msg == ERR_TRADE_COMPLETE then
+    Trade:Complete()
+  elseif msg == ERR_TRADE_CANCELLED then
+    Trade:Cancel()
+  end
+end
+
+function handlers.PLAYER_MONEY() Merchant:OnMoney() end
+
+function handlers.UNIT_SPELLCAST_SUCCEEDED(unit, _, spellID)
+  if unit ~= "player" or IsSecret(spellID) then return end
+  if Availability:PortalBySpell(spellID) then ns.Stats:Add("portals", 1) end
+end
+
+function handlers.GROUP_ROSTER_UPDATE() Inviter:OnRoster() end
+
+local frame = CreateFrame("Frame")
+
+frame:SetScript("OnEvent", function(_, event, ...)
+  if Inviter.CHANNEL_OF[event] then
+    return Inviter:OnChat(event, ...)
+  end
+  local handler = handlers[event]
+  if handler then handler(...) end
+end)
+
+for event in pairs(Inviter.CHANNEL_OF) do frame:RegisterEvent(event) end
+for event in pairs(handlers) do
+  if event == "UNIT_SPELLCAST_SUCCEEDED" then
+    frame:RegisterUnitEvent(event, "player")
+  else
+    frame:RegisterEvent(event)
+  end
+end
+
+-- keeps the cooldown list small
+C_Timer.NewTicker(300, function() Inviter:Purge() end)

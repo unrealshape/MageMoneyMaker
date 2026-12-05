@@ -1,5 +1,4 @@
 local _, ns = ...
-local FP = ns.FP
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local W, PAD = 380, 14
@@ -140,7 +139,7 @@ end
 
 function ns.UI_Create()
   if frame then return end
-  local s = MageMoneyMakerDB.settings
+  local s = ns.Settings.db
 
   frame = CreateFrame("Frame", "MageMoneyMakerFrame", UIParent, "BackdropTemplate")
   frame:SetWidth(W)
@@ -264,8 +263,8 @@ function ns.UI_Create()
   local cols, gap = 4, 6
   local tW = (INNER - (cols - 1) * gap) / cols
   local n = 0
-  for _, d in ipairs(FP.DEST) do
-    if d.available then
+  for _, d in ipairs(ns.Destinations.list) do
+    if ns.Availability.available[d.key] then
       local b = CreateFrame("Button", nil, frame, "BackdropTemplate")
       b:SetSize(tW, 64)
       b:SetPoint("TOPLEFT", PAD + (n % cols) * (tW + gap), y - math.floor(n / cols) * (64 + gap))
@@ -288,7 +287,7 @@ function ns.UI_Create()
         if button == "RightButton" then
           s.dest[d.key] = nil
         else
-          s.dest[d.key] = not FP:IsDestActive(d)
+          s.dest[d.key] = not ns.Availability:IsActive(d)
         end
         ns.UI_Refresh()
       end)
@@ -324,12 +323,12 @@ function ns.UI_Create()
   post.t = Text(post, 12, { 0.12, 0.09, 0.03, 1 })
   post.t:SetPoint("CENTER")
   post.t:SetText("Werbung im Handel posten")
-  post:SetScript("OnClick", function() FP:PostAd() end)
+  post:SetScript("OnClick", function() ns.Messages:PostAd() end)
   post:SetScript("OnEnter", function(self)
     self:SetBackdropColor(1, 0.84, 0.45, 1)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:AddLine("Vorschau", 1, 1, 1)
-    GameTooltip:AddLine(FP:BuildAd() or "Kein Service aktiv.", 0.7, 0.7, 0.72, true)
+    GameTooltip:AddLine(ns.Messages:BuildAd() or "Kein Service aktiv.", 0.7, 0.7, 0.72, true)
     GameTooltip:Show()
   end)
   post:SetScript("OnLeave", function(self)
@@ -374,7 +373,7 @@ function ns.UI_Create()
   reset.t:SetText("Sitzung zurücksetzen")
   reset:SetScript("OnEnter", function(self) self.t:SetTextColor(unpack(C.text)) end)
   reset:SetScript("OnLeave", function(self) self.t:SetTextColor(unpack(C.muted)) end)
-  reset:SetScript("OnClick", function() SlashCmdList.MAGEMONEYMAKER("reset") end)
+  reset:SetScript("OnClick", function() ns.Commands:Run("reset") end)
 
   local ver = Text(frame, 10, C.muted, "RIGHT")
   ver:SetPoint("TOPRIGHT", -PAD, y - 12)
@@ -388,7 +387,7 @@ end
 
 function ns.UI_Refresh()
   if not frame or not frame:IsShown() then return end
-  local s = MageMoneyMakerDB.settings
+  local s = ns.Settings.db
 
   if s.enabled then
     Flat(statusPill, { 0.36, 0.80, 0.50, 0.12 }, { 0.36, 0.80, 0.50, 0.6 })
@@ -412,23 +411,23 @@ function ns.UI_Refresh()
     end
   end
 
-  local bk = FP:Bucket(period)
+  local bk = ns.Stats:Bucket(period)
   local net = (bk.income or 0) - (bk.spent or 0)
-  netValue:SetText(FP.Money(net))
+  netValue:SetText(ns.Messages.Money(net))
   netValue:SetTextColor(unpack(net < 0 and C.red or C.text))
 
   for _, t in ipairs(kpi) do
     local v = bk[t.key] or 0
-    t.value:SetText(t.key == "portals" and tostring(v) or FP.Money(v))
+    t.value:SetText(t.key == "portals" and tostring(v) or ns.Messages.Money(v))
   end
 
   local count = (C_Item and C_Item.GetItemCount) or GetItemCount
   metaText:SetText(string.format("%d bezahlte Trades  ·  %d Runen gekauft  ·  Im Inventar: %d Portal-, %d Teleport-Runen",
-    bk.trades or 0, bk.runesBought or 0, count(17032) or 0, count(17031) or 0))
+    bk.trades or 0, bk.runesBought or 0, count(ns.Destinations.runes.portal) or 0, count(ns.Destinations.runes.teleport) or 0))
 
   for _, b in ipairs(tiles) do
     local d = b.dest
-    local active = FP:IsDestActive(d)
+    local active = ns.Availability:IsActive(d)
     local manual = s.dest[d.key] ~= nil
     if active then
       Flat(b, C.accentBg, C.accent)
@@ -442,7 +441,7 @@ function ns.UI_Refresh()
       b.name:SetTextColor(unpack(C.muted))
     end
     local state
-    if not d.known then
+    if not ns.Availability.known[d.key] then
       state = "Nicht erlernt"
     elseif manual then
       state = active and "An · manuell" or "Aus · manuell"
@@ -462,3 +461,8 @@ function ns.UI_Toggle()
   if not frame then ns.UI_Create() end
   frame:SetShown(not frame:IsShown())
 end
+
+ns.Stats.onChange = ns.UI_Refresh
+ns.Events.onChange = ns.UI_Refresh
+ns.Events.onLogin = ns.UI_Create
+ns.Commands.onToggle = ns.UI_Toggle
