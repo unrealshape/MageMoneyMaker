@@ -1,7 +1,7 @@
 local _, ns = ...
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
-local W, PAD = 380, 14
+local W, PAD = 270, 8
 local INNER = W - 2 * PAD
 
 local C = {
@@ -16,8 +16,9 @@ local C = {
   green   = { 0.36, 0.80, 0.50, 1 },
   red     = { 0.90, 0.38, 0.38, 1 },
 }
+local WARN = { 0.35, 0.13, 0.11, 1 }
 
-local Widgets = { C = C, W = W, PAD = PAD, INNER = INNER, WHITE = WHITE, chips = {}, fields = {} }
+local Widgets = { C = C, W = W, PAD = PAD, INNER = INNER, WHITE = WHITE, chips = {}, checks = {}, fields = {} }
 ns.Widgets = Widgets
 
 local function Changed()
@@ -171,22 +172,77 @@ end
 -- the click handler must call PostAd directly: public chat requires a hardware event
 local function AdButton(parent, label)
   local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
-  Flat(b, C.accent, C.accent)
-  b.text = Text(b, 12, { 0.12, 0.09, 0.03, 1 })
+  Flat(b, C.panel, C.accent)
+  b.text = Text(b, 12, C.accent)
   b.text:SetPoint("CENTER")
   b.text:SetText(label)
   b:SetScript("OnClick", function() ns.Messages:PostAd() end)
   b:SetScript("OnEnter", function(self)
-    self:SetBackdropColor(1, 0.84, 0.45, 1)
+    self:SetBackdropColor(unpack(C.hover))
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:AddLine("Vorschau", 1, 1, 1)
     GameTooltip:AddLine(ns.Messages:BuildAd() or "Kein Service aktiv.", 0.7, 0.7, 0.72, true)
     GameTooltip:Show()
   end)
   b:SetScript("OnLeave", function(self)
-    self:SetBackdropColor(unpack(C.accent))
+    self:SetBackdropColor(unpack(C.panel))
     GameTooltip:Hide()
   end)
+  return b
+end
+
+local function StyleButton(b, disabled, warn)
+  b.disabled, b.warn = disabled and true or false, warn and true or false
+  Flat(b, (b.warn and not b.disabled) and WARN or C.panel, C.border)
+  b.text:SetTextColor(unpack(b.disabled and C.muted or C.text))
+end
+
+-- a real Disable() would also swallow the tooltip that explains why
+local function Button(parent, label, onClick, tip)
+  local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+  b.text = Text(b, 11)
+  b.text:SetPoint("CENTER")
+  b.text:SetText(label)
+  b.title = label
+  StyleButton(b, false)
+  b:SetScript("OnClick", function(self, button)
+    if self.disabled then return end
+    onClick(self, button)
+  end)
+  b:SetScript("OnEnter", function(self)
+    if not self.disabled then self:SetBackdropColor(unpack(C.hover)) end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(self.title, 1, 1, 1)
+    local line = self.disabled and self.reason or tip
+    if line then GameTooltip:AddLine(line, 0.7, 0.7, 0.72, true) end
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function(self)
+    StyleButton(self, self.disabled, self.warn)
+    GameTooltip:Hide()
+  end)
+  return b
+end
+
+local function StyleCheck(b, on)
+  b.box:SetVertexColor(unpack(on and C.accent or C.border))
+  b.text:SetTextColor(unpack(on and C.text or C.muted))
+end
+
+local function Check(parent, label, get, set, tip)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetSize((INNER - 8) / 2, 18)
+  b.box = b:CreateTexture(nil, "ARTWORK")
+  b.box:SetTexture(WHITE)
+  b.box:SetSize(10, 10)
+  b.box:SetPoint("LEFT", 0, 0)
+  b.text = Text(b, 11, C.text, "LEFT")
+  b.text:SetPoint("LEFT", 16, 0)
+  b.text:SetText(label)
+  b.get = get
+  b:SetScript("OnClick", function() set(not get()); Changed() end)
+  if tip then Tooltip(b, label, tip) end
+  Widgets.checks[#Widgets.checks + 1] = b
   return b
 end
 
@@ -194,3 +250,5 @@ Widgets.Flat, Widgets.Text, Widgets.Line, Widgets.Section = Flat, Text, Line, Se
 Widgets.StatusPill, Widgets.StyleStatus, Widgets.AdButton = StatusPill, StyleStatus, AdButton
 Widgets.Tooltip, Widgets.Chip, Widgets.Field = Tooltip, Chip, Field
 Widgets.FlowChips, Widgets.StyleChip = FlowChips, StyleChip
+Widgets.Button, Widgets.StyleButton = Button, StyleButton
+Widgets.Check, Widgets.StyleCheck = Check, StyleCheck

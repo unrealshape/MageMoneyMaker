@@ -14,7 +14,7 @@ local STUBS = {
   "ERR_TRADE_COMPLETE", "ERR_TRADE_CANCELLED", "SlashCmdList", "SLASH_MAGEMONEYMAKER1",
   "SLASH_MAGEMONEYMAKER2", "MageMoneyMakerDB", "MageMoneyMaker", "C_Timer",
   "C_PartyInfo", "C_ChatInfo", "C_SpellBook", "C_Item", "C_MerchantFrame", "C_AddOns",
-  "C_CurrencyInfo", "C_Spell",
+  "C_CurrencyInfo", "C_Spell", "GetCursorPosition",
   "InviteUnit", "UninviteUnit", "LeaveParty", "UnitIsUnit", "SendChatMessage", "IsPlayerSpell", "IsSpellKnown", "GetItemCount",
   "GetMerchantItemInfo", "GetAddOnMetadata", "GetCoinTextureString",
 }
@@ -38,7 +38,8 @@ local function set(...)
   return result
 end
 
-local REGION = "SetPoint GetPoint SetWidth SetHeight SetSize GetWidth Show Hide IsShown SetShown"
+local REGION = "SetPoint GetPoint SetWidth SetHeight SetSize GetWidth Show Hide IsShown SetShown "
+  .. "SetScale GetScale GetLeft GetTop GetHeight ClearAllPoints GetEffectiveScale"
 local FRAME = "SetScript CreateTexture CreateFontString EnableMouse RegisterEvent RegisterUnitEvent "
   .. "SetFrameStrata GetFrameStrata SetClampedToScreen SetMovable RegisterForDrag StartMoving StopMovingOrSizing"
 local BACKDROP = "SetBackdrop SetBackdropColor SetBackdropBorderColor"
@@ -87,6 +88,9 @@ function methods.SetPoint(self, point, a, b, c, d)
     relativeTo, relativePoint, x, y = a, b or point, c or 0, d or 0
   end
   local entry = { point, relativeTo, relativePoint, x or 0, y or 0 }
+  if point == "TOPLEFT" and relativeTo == UIParent and relativePoint == "BOTTOMLEFT" then
+    self._left, self._top = x, y
+  end
   for i, existing in ipairs(self._points) do
     if existing[1] == point then
       self._points[i] = entry
@@ -108,6 +112,14 @@ function methods.SetWidth(self, width) self._width = width end
 function methods.SetHeight(self, height) self._height = height end
 function methods.SetSize(self, width, height) self._width, self._height = width, height end
 function methods.GetWidth(self) return self._width or 0 end
+function methods.GetHeight(self) return self._height or 0 end
+
+function methods.SetScale(self, scale) self._scale = scale end
+function methods.GetScale(self) return self._scale or 1 end
+function methods.GetEffectiveScale() return 1 end
+function methods.GetLeft(self) return self._left or 100 end
+function methods.GetTop(self) return self._top or 600 end
+function methods.ClearAllPoints(self) self._points = {} end
 
 function methods.Show(self)
   if self._shown then return end
@@ -311,6 +323,13 @@ function Instance:tooltip()
   return GameTooltip._lines
 end
 
+function Instance:drag(grip, cursorX)
+  grip._scripts.OnMouseDown(grip, "LeftButton")
+  self.state.cursor.x = cursorX
+  grip._scripts.OnUpdate(grip, 0.01)
+  grip._scripts.OnMouseUp(grip, "LeftButton")
+end
+
 function Instance:allText()
   local texts = {}
   for _, fs in ipairs(self.fontStrings) do
@@ -389,6 +408,7 @@ local function install(w, opts)
     return false
   end
 
+  GetCursorPosition = function() return state.cursor.x, state.cursor.y end
   GetTime = function() return state.time end
   GetMoney = function() return state.money end
   UnitName = function(unit)
@@ -552,6 +572,7 @@ function Wow.boot(options)
       time = opts.time, date = opts.date, money = opts.money, known = {},
       group = { members = copy(opts.members), leader = true, assistant = false, raid = false },
       trade = { money = 0 },
+      cursor = { x = 0, y = 0 },
       merchant = { items = {}, fail = false },
       channels = copy(opts.channels), items = {}, hardware = false, whisperError = nil,
     },

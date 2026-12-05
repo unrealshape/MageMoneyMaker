@@ -1,6 +1,6 @@
 local SPECS = {
   "chat_spec", "services_spec", "messages_spec", "trade_spec",
-  "merchant_spec", "stats_spec", "settings_spec", "group_spec", "commands_spec", "ui_spec", "bar_spec",
+  "merchant_spec", "stats_spec", "settings_spec", "group_spec", "commands_spec", "scaling_spec", "ui_spec", "bar_spec",
   "layers_spec",
 }
 
