@@ -2,7 +2,7 @@
 ## Title: MoneyMaker
 ## Notes: Magier-Service: lädt Portal- und Wasser-Käufer sofort ein, flüstert Preise, postet Werbung und zählt Gewinn.
 ## Author: unrealshape
-## Version: 1.7.0
+## Version: 1.8.0
 ## SavedVariables: MageMoneyMakerDB
 
 Data\Destinations.lua
