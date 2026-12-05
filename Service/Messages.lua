@@ -104,6 +104,7 @@ end
 
 -- must be called from a click: public chat requires a hardware event
 function Messages:PostAd()
+  if self.notMage then self.Print("Kein Magier: Werbung wird nicht gepostet.") return end
   if not ns.Settings.db.enabled then self.Print("Pausiert: Werbung wird nicht gepostet.") return end
   local msg = self:BuildAd()
   if not msg then self.Print("Kein Service aktiv: nichts zu posten.") return end

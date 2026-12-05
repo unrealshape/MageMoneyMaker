@@ -115,6 +115,8 @@ function Inviter:Start()
   -- only a class the client actually names turns the scanner off; the setting stays untouched
   local class = UnitClass and select(2, UnitClass("player"))
   self.notMage = not IsSecret(class) and type(class) == "string" and class ~= "MAGE"
+  -- Messages loads before this file and cannot ask for it
+  Messages.notMage = self.notMage
   if not InviteFn and not invitesBlocked then
     invitesBlocked = true
     Messages.Print("Keine Einlade-Funktion im Client: Käufer stehen unter Anfragen.")
@@ -301,7 +303,7 @@ end
 
 function Inviter:OnRoster()
   local n = GroupSize()
-  if loggedIn and n > lastGroupSize and ns.Settings.db.joinSound then
+  if loggedIn and not self.notMage and n > lastGroupSize and ns.Settings.db.joinSound then
     -- the sound is optional; the roster handling after it is not
     pcall(PlaySound, SOUNDKIT and SOUNDKIT.READY_CHECK or 8960, "Master")
   end

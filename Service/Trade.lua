@@ -66,7 +66,8 @@ function Trade:Complete()
   local paid, who, target = latched or received, partner, whisperTo
   Reset()
   ns.Messages.Debug("Handel abgeschlossen:", paid)
-  if paid > 0 then
+  -- another character's trades are not the mage's business
+  if paid > 0 and not ns.Inviter.notMage then
     ns.Stats:Add("income", paid)
     ns.Stats:Add("trades", 1)
     ns.Messages:Bye(target, who)

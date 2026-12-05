@@ -188,3 +188,52 @@ test("a click is refused only by the real group size", function()
   eq(linesWith(w, "nicht eingeladen (Schlachtzug voll, 1 Einladung offen): Two"), 1)
   eq(clickInvite(w, "Two"), "invited")
 end)
+
+local function paidTrade(w)
+  w.state.trade = { money = 10000, name = "Alice" }
+  w:fire("TRADE_SHOW")
+  w:fire("TRADE_MONEY_CHANGED")
+  w:fire("UI_INFO_MESSAGE", 1, ERR_TRADE_COMPLETE)
+end
+
+test("another class books no trade and sends no farewell", function()
+  local w = Wow.boot({ class = "WARRIOR" })
+  paidTrade(w)
+  eq(w:db().stats.total.income, 0)
+  eq(w:db().stats.total.trades, 0)
+  eq(#w.sent, 0)
+end)
+
+test("another class hears no join sound", function()
+  local w = Wow.boot({ class = "WARRIOR" })
+  w:join("Friend")
+  eq(#w.sounds, 0)
+  w = Wow.boot()
+  w:join("Friend")
+  eq(#w.sounds, 1)
+end)
+
+test("on another class mmm on is stored but reported as inactive", function()
+  local w = Wow.boot({ class = "WARRIOR" })
+  w:slash("off")
+  eq(w:db().settings.enabled, false)
+  w:slash("on")
+  eq(w:db().settings.enabled, true)
+  eq(linesWith(w, "Kein Magier: Einstellung gespeichert, Scanner bleibt auf diesem Charakter inaktiv."), 1)
+end)
+
+test("check names another class as the scanner state", function()
+  local w = Wow.boot({ class = "WARRIOR" })
+  w:slash("check")
+  eq(linesWith(w, "Scanner: Kein Magier (inaktiv)"), 1)
+end)
+
+test("another class posts no advert", function()
+  local w = Wow.boot({ class = "WARRIOR" })
+  w.state.hardware = true
+  M().Messages:PostAd()
+  w.state.hardware = false
+  eq(#w.sent, 0)
+  eq(#w.blocked, 0)
+  eq(linesWith(w, "Kein Magier: Werbung wird nicht gepostet."), 1)
+end)

@@ -114,7 +114,9 @@ function Commands:SelfCheck()
   for _, d in ipairs(ns.Destinations.list) do
     Add(d.name, SpellStates(d))
   end
-  Add("Scanner", ns.Settings.db.enabled and "AN" or "AUS")
+  local scanner = ns.Settings.db.enabled and "AN" or "AUS"
+  if ns.Inviter.notMage then scanner = "Kein Magier (inaktiv)" end
+  Add("Scanner", scanner)
   Add("Quellen", Sources())
   local missing = ns.Events.missing
   if #missing == 0 then
@@ -137,7 +139,11 @@ function Commands:Run(input)
     if self.onToggle then self.onToggle() end
   elseif cmd == "on" or cmd == "off" then
     s.enabled = (cmd == "on")
-    Print("Scanner " .. (s.enabled and "|cff00ff00AN|r" or "|cffff0000AUS|r"))
+    if s.enabled and ns.Inviter.notMage then
+      Print("Kein Magier: Einstellung gespeichert, Scanner bleibt auf diesem Charakter inaktiv.")
+    else
+      Print("Scanner " .. (s.enabled and "|cff00ff00AN|r" or "|cffff0000AUS|r"))
+    end
     ns.Events:Changed()
   elseif cmd == "leiste" then
     s.barShown = not s.barShown
