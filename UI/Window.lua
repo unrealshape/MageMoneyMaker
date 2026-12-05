@@ -20,6 +20,9 @@ local SHORT = { SW = "SW", IF = "IF", DARN = "Darn", ORG = "Org", UC = "UC", TB 
 local frame, statusPill, groupPanel, requestPanel, postButton, slider, inventoryText
 local pages, tabs, periodButtons, icons, rows = {}, {}, {}, {}, {}
 local page, period = "overview", "session"
+-- the size the slider is being dragged to, not applied before the mouse is released;
+-- syncing is set while our own code moves the thumb
+local dragged, syncing
 
 local function CreateShell()
   local s = ns.Settings.db
@@ -95,12 +98,24 @@ local function ShowPage(key)
   Window.Refresh()
 end
 
+-- a label has no width of its own and does not clip, so equal quarters let a longer
+-- one run into its neighbour; every tab gets its label plus the same padding instead
+local function LayoutTabs()
+  local labels = 0
+  for _, b in ipairs(tabs) do labels = labels + b.text:GetStringWidth() end
+  local pad = math.max(0, (INNER - labels) / #tabs)
+  local x = PAD
+  for _, b in ipairs(tabs) do
+    local width = b.text:GetStringWidth() + pad
+    b:SetSize(width, TABS_H)
+    b:SetPoint("TOPLEFT", x, -HEAD_H)
+    x = x + width
+  end
+end
+
 local function CreateTabs()
-  local width = INNER / #TABS
   for i, t in ipairs(TABS) do
     local b = Link(frame, t[2], 11, function() ShowPage(t[1]) end)
-    b:SetSize(width, TABS_H)
-    b:SetPoint("TOPLEFT", PAD + (i - 1) * width, -HEAD_H)
     b.line = b:CreateTexture(nil, "OVERLAY")
     b.line:SetTexture(WHITE)
     b.line:SetVertexColor(unpack(C.accent))
@@ -110,6 +125,7 @@ local function CreateTabs()
     b.key = t[1]
     tabs[i] = b
   end
+  LayoutTabs()
   Line(frame, -(HEAD_H + TABS_H))
 end
 
@@ -289,6 +305,8 @@ local function CreateSlider(parent, y)
   slider = CreateFrame("Slider", nil, parent, "BackdropTemplate")
   slider:SetSize(INNER - 84, 12)
   slider:SetPoint("TOPLEFT", 40, y)
+  -- created without a template, the slider would not react to the mouse
+  slider:EnableMouse(true)
   Flat(slider, C.panel)
   slider:SetOrientation("HORIZONTAL")
   slider:SetMinMaxValues(settings.SCALE_MIN, settings.SCALE_MAX)
@@ -304,9 +322,21 @@ local function CreateSlider(parent, y)
   slider.label:SetText("Größe")
   slider.value = Text(slider, 11, C.muted)
   slider.value:SetPoint("LEFT", slider, "RIGHT", 8, 0)
-  slider:SetScript("OnValueChanged", function(_, value, userInput)
-    if userInput then Window.SetScale(settings.SnapScale(value)) end
+  -- the slider sits inside the window it scales, so rescaling mid-drag would make the thumb
+  -- run away from the cursor: the label follows the drag, the scale follows the release.
+  -- The userInput argument is not used, it is not reliable on every client.
+  slider:SetScript("OnValueChanged", function(_, value)
+    if syncing then return end
+    dragged = settings.SnapScale(value)
+    slider.value:SetText(dragged .. " %")
   end)
+  slider:SetScript("OnMouseUp", function()
+    local percent = dragged
+    dragged = nil
+    if percent then Window.SetScale(percent) end
+  end)
+  -- a hidden window never delivers the release
+  slider:SetScript("OnHide", function() dragged = nil end)
 end
 
 local function CreateOptions(parent)
@@ -354,7 +384,10 @@ local function CreateRequests(parent)
 end
 
 local function SyncSlider(percent)
+  dragged = nil
+  syncing = true
   slider:SetValue(percent)
+  syncing = false
   slider.value:SetText(percent .. " %")
 end
 
@@ -445,7 +478,12 @@ function Window.Refresh()
     pages[b.key]:SetShown(selected)
     if b.key == "requests" then
       local n = ns.Requests:Count()
-      b.text:SetText(n > 0 and "Anfragen " .. n or "Anfragen")
+      local label = n > 0 and "Anfragen " .. n or "Anfragen"
+      -- the label sets the tab width, so every tab moves with it
+      if b.text:GetText() ~= label then
+        b.text:SetText(label)
+        LayoutTabs()
+      end
     end
   end
 
@@ -455,7 +493,8 @@ function Window.Refresh()
   for _, e in ipairs(Widgets.fields) do
     if not e:HasFocus() then e:SetText(e.get() or "") end
   end
-  SyncSlider(s.scale)
+  -- the thumb belongs to the mouse while it is held
+  if not dragged then SyncSlider(s.scale) end
 end
 
 function Window.Toggle()

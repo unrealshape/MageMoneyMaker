@@ -256,15 +256,97 @@ test("icon fallback text without spell texture", function()
   ok(not shownTexts(m)["Org"], "fallback shown despite texture")
 end)
 
-test("slider scales and saves", function()
+-- The stub reports userInput = false for every SetValue, like a client that does not tell,
+-- so a dragged thumb is simulated with plain SetValue calls.
+local function dragSlider(slider, ...)
+  for _, value in ipairs({ ... }) do slider:SetValue(value) end
+end
+
+local function releaseSlider(slider)
+  local release = assert(slider._scripts.OnMouseUp, "the slider does not watch the mouse release")
+  release(slider, "LeftButton")
+end
+
+test("slider scales and saves when the mouse is released", function()
   local w = open()
   local slider = w:byText("Größe")
-  slider._scripts.OnValueChanged(slider, 87, true)
+  dragSlider(slider, 87)
+  releaseSlider(slider)
   eq(w:db().settings.scale, 85)
   eq(w:frame("MageMoneyMakerFrame"):GetScale(), 0.85)
   ok(w:byText("85 %"))
   eq(slider:GetValue(), 85)
   eq(w:db().settings.pos[1], "TOPLEFT")
+end)
+
+test("the size slider hears the mouse", function()
+  local w = open()
+  ok(w:byText("Größe")._mouse, "a slider without a template does not take mouse input by itself")
+end)
+
+test("dragging the size slider moves only its label", function()
+  local w = open()
+  local slider = w:byText("Größe")
+  dragSlider(slider, 87, 115)
+  ok(w:byText("115 %"))
+  eq(w:frame("MageMoneyMakerFrame"):GetScale(), 1)
+  eq(w:db().settings.scale, 100)
+  eq(w:db().settings.pos, nil)
+end)
+
+test("a refresh while the slider is held leaves the thumb alone", function()
+  local w = open()
+  local slider = w:byText("Größe")
+  dragSlider(slider, 115)
+  MageMoneyMaker.Window.Refresh()
+  eq(slider:GetValue(), 115)
+  ok(w:byText("115 %"))
+  releaseSlider(slider)
+  eq(w:db().settings.scale, 115)
+end)
+
+test("a refresh moves the thumb without saving or rescaling", function()
+  local w = open()
+  local f = w:frame("MageMoneyMakerFrame")
+  local slider = w:byText("Größe")
+  -- a client that flags every change as user input must not fool the window
+  slider.SetValue = function(self, value)
+    local changed = self._value ~= value
+    self._value = value
+    if changed then self._scripts.OnValueChanged(self, value, true) end
+  end
+  local applied, setScale = 0, f.SetScale
+  f.SetScale = function(self, scale)
+    applied = applied + 1
+    setScale(self, scale)
+  end
+  w:db().settings.scale = 90
+  MageMoneyMaker.Window.Refresh()
+  eq(slider:GetValue(), 90)
+  ok(w:byText("90 %"))
+  eq(applied, 0)
+  eq(w:db().settings.scale, 90)
+  eq(w:db().settings.pos, nil)
+end)
+
+test("closing the window mid-drag drops the unfinished size", function()
+  local w = open()
+  local slider = w:byText("Größe")
+  dragSlider(slider, 115)
+  assert(slider._scripts.OnHide, "the slider does not notice being hidden")(slider)
+  MageMoneyMaker.Window.Refresh()
+  eq(slider:GetValue(), 100)
+  ok(w:byText("100 %"))
+  releaseSlider(slider)
+  eq(w:db().settings.scale, 100)
+  eq(w:db().settings.pos, nil)
+end)
+
+test("a click on the slider that changes nothing saves nothing", function()
+  local w = open()
+  releaseSlider(w:byText("Größe"))
+  eq(w:db().settings.pos, nil)
+  eq(w:frame("MageMoneyMakerFrame"):GetScale(), 1)
 end)
 
 test("saved scale applies on load", function()
@@ -280,6 +362,27 @@ test("corner grip scales the window", function()
   f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 100, 600)
   w:drag(f.grip, 100 + 270, 100 + 270 * 1.1)
   eq(w:db().settings.scale, 110)
+end)
+
+test("the grip and the slider stay in sync", function()
+  local w = open()
+  local f = w:frame("MageMoneyMakerFrame")
+  local slider = w:byText("Größe")
+  f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 100, 600)
+  w:drag(f.grip, 100 + 270, 100 + 270 * 1.1)
+  eq(slider:GetValue(), 110)
+  ok(w:byText("110 %"))
+
+  dragSlider(slider, 75)
+  releaseSlider(slider)
+  eq(f:GetScale(), 0.75)
+  eq(w:db().settings.scale, 75)
+
+  -- the grip carries on from the size the slider left behind
+  w:drag(f.grip, 100 + 270 * 0.75, 100 + 270)
+  eq(w:db().settings.scale, 100)
+  eq(slider:GetValue(), 100)
+  ok(w:byText("100 %"))
 end)
 
 test("group section in the window", function()
@@ -394,4 +497,50 @@ test("paused request page says so", function()
   w:slash("off")
   ok(w:byText("Pausiert – keine Anfragen", f))
   ok(w:byText("Anfragen", f))
+end)
+
+local function near(a, b, label)
+  ok(math.abs(a - b) < 1e-6, label .. ": " .. a .. " is not " .. b)
+end
+
+-- the tab buttons from left to right, the last one with the label it reads right now
+local function tabRow(w, requestsLabel)
+  local f = w:frame("MageMoneyMakerFrame")
+  local row = {}
+  for _, label in ipairs({ "Übersicht", "Texte", "Optionen", requestsLabel }) do
+    local tab = w:byText(label, f)
+    local _, _, _, x = tab:GetPoint()
+    row[#row + 1] = { label = label, x = x, width = tab:GetWidth(), text = tab.text:GetStringWidth() }
+  end
+  return row
+end
+
+-- every label has the same room around it, the tabs follow each other without a gap or an
+-- overlap, and the last one ends exactly at the right edge of the content
+local function expectTabsFit(w, requestsLabel)
+  local Widgets = MageMoneyMaker.Widgets
+  local row = tabRow(w, requestsLabel)
+  local pad = row[1].width - row[1].text
+  ok(pad > 0, "no room around the first label")
+  local edge = Widgets.PAD
+  for _, tab in ipairs(row) do
+    near(tab.x, edge, tab.label .. " starts where the previous tab ends")
+    near(tab.width - tab.text, pad, tab.label .. " has its own padding")
+    edge = tab.x + tab.width
+  end
+  near(edge, Widgets.PAD + Widgets.INNER, "the tabs end at the right edge")
+  return row
+end
+
+test("tabs share the inner width whatever the requests label says", function()
+  local w = open()
+  local none = expectTabsFit(w, "Anfragen")
+  local senders = { "Ann", "Bob", "Cid", "Dan", "Eve" }
+  for _, name in ipairs(senders) do w:chat("CHAT_MSG_CHANNEL", "lf mage", name) end
+  eq(MageMoneyMaker.Requests:Count(), 5)
+  local five = expectTabsFit(w, "Anfragen 5")
+  ok(five[4].width > none[4].width, "the requests tab did not grow with its label")
+  ok(five[1].width < none[1].width, "the other tabs did not give way")
+  for _, name in ipairs(senders) do MageMoneyMaker.Requests:Dismiss(name) end
+  expectTabsFit(w, "Anfragen")
 end)
