@@ -17,4 +17,5 @@ Service\Trade.lua
 Service\Merchant.lua
 Controller\Events.lua
 Controller\Commands.lua
-UI.lua
+UI\Widgets.lua
+UI\Window.lua

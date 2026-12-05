@@ -1,0 +1,145 @@
+local _, ns = ...
+
+local WHITE = "Interface\\Buttons\\WHITE8x8"
+local W, PAD = 380, 14
+local INNER = W - 2 * PAD
+
+local C = {
+  bg      = { 0.055, 0.059, 0.067, 0.96 },
+  panel   = { 0.086, 0.090, 0.102, 1 },
+  hover   = { 0.115, 0.120, 0.135, 1 },
+  border  = { 0.165, 0.173, 0.192, 1 },
+  text    = { 0.93, 0.93, 0.94, 1 },
+  muted   = { 0.52, 0.54, 0.58, 1 },
+  accent  = { 0.96, 0.76, 0.32, 1 },
+  accentBg = { 0.96, 0.76, 0.32, 0.12 },
+  green   = { 0.36, 0.80, 0.50, 1 },
+  red     = { 0.90, 0.38, 0.38, 1 },
+}
+
+local Widgets = { C = C, W = W, PAD = PAD, INNER = INNER, WHITE = WHITE, chips = {}, fields = {} }
+ns.Widgets = Widgets
+
+local function Changed()
+  if Widgets.onChange then Widgets.onChange() end
+end
+
+local function Flat(f, bg, border)
+  if not f.SetBackdrop then Mixin(f, BackdropTemplateMixin) end
+  f:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+  f:SetBackdropColor(unpack(bg))
+  f:SetBackdropBorderColor(unpack(border or C.border))
+end
+
+local function Text(parent, size, color, justify)
+  local fs = parent:CreateFontString(nil, "OVERLAY")
+  fs:SetFont(STANDARD_TEXT_FONT, size, "")
+  fs:SetTextColor(unpack(color or C.text))
+  if justify then fs:SetJustifyH(justify) end
+  return fs
+end
+
+local function Line(parent, y)
+  local t = parent:CreateTexture(nil, "ARTWORK")
+  t:SetTexture(WHITE)
+  t:SetVertexColor(unpack(C.border))
+  t:SetHeight(1)
+  t:SetPoint("TOPLEFT", 0, y)
+  t:SetPoint("TOPRIGHT", 0, y)
+  return t
+end
+
+local function Section(parent, label, y)
+  local t = Text(parent, 10, C.muted)
+  t:SetPoint("TOPLEFT", PAD, y)
+  t:SetText(label:upper())
+  t:SetSpacing(2)
+  return y - 18
+end
+
+local function Tooltip(owner, title, ...)
+  local lines = { ... }
+  owner:SetScript("OnEnter", function(self)
+    if self.hoverBg then self:SetBackdropColor(unpack(C.hover)) end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(title, 1, 1, 1)
+    for _, l in ipairs(lines) do GameTooltip:AddLine(l, 0.7, 0.7, 0.72, true) end
+    GameTooltip:Show()
+  end)
+  owner:SetScript("OnLeave", function(self)
+    GameTooltip:Hide()
+    if self.hoverBg then Changed() end
+  end)
+end
+
+local function Chip(parent, label, get, set, tip)
+  local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+  b.text = Text(b, 11)
+  b.text:SetPoint("CENTER")
+  b.text:SetText(label)
+  b:SetSize(math.ceil(b.text:GetStringWidth()) + 22, 22)
+  b.get, b.set = get, set
+  b:SetScript("OnClick", function() set(not get()); Changed() end)
+  if tip then Tooltip(b, label, tip) end
+  Widgets.chips[#Widgets.chips + 1] = b
+  return b
+end
+
+local function Field(parent, w, label, get, set, tip)
+  local e = CreateFrame("EditBox", nil, parent, "BackdropTemplate")
+  e:SetSize(w, 26)
+  e:SetAutoFocus(false)
+  e:SetMaxLetters(240)
+  e:SetFont(STANDARD_TEXT_FONT, 11, "")
+  e:SetTextColor(unpack(C.text))
+  Flat(e, C.panel)
+  e.label = Text(e, 10, C.muted)
+  e.label:SetPoint("LEFT", 9, 0)
+  e.label:SetText(label)
+  e:SetTextInsets(math.ceil(e.label:GetStringWidth()) + 16, 8, 0, 0)
+  e.get = get
+  e:SetScript("OnEditFocusGained", function(self) self:SetBackdropBorderColor(unpack(C.accent)) end)
+  e:SetScript("OnEditFocusLost", function(self)
+    self:SetBackdropBorderColor(unpack(C.border))
+    set(self:GetText())
+  end)
+  e:SetScript("OnTextChanged", function(self, user) if user then set(self:GetText()) end end)
+  e:SetScript("OnEnterPressed", e.ClearFocus)
+  e:SetScript("OnEscapePressed", e.ClearFocus)
+  if tip then
+    e:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:AddLine(label, 1, 1, 1)
+      GameTooltip:AddLine(tip, 0.7, 0.7, 0.72, true)
+      GameTooltip:Show()
+    end)
+    e:SetScript("OnLeave", GameTooltip_Hide)
+  end
+  Widgets.fields[#Widgets.fields + 1] = e
+  return e
+end
+
+local function FlowChips(parent, list, y)
+  local x = PAD
+  for _, b in ipairs(list) do
+    local w = b:GetWidth()
+    if x + w > W - PAD then x = PAD; y = y - 28 end
+    b:SetPoint("TOPLEFT", x, y)
+    x = x + w + 6
+  end
+  return y - 28
+end
+
+local function StyleChip(b, on)
+  if on then
+    Flat(b, C.accentBg, C.accent)
+    b.text:SetTextColor(unpack(C.accent))
+  else
+    Flat(b, C.panel, C.border)
+    b.text:SetTextColor(unpack(C.muted))
+  end
+end
+
+Widgets.Flat, Widgets.Text, Widgets.Line, Widgets.Section = Flat, Text, Line, Section
+Widgets.Tooltip, Widgets.Chip, Widgets.Field = Tooltip, Chip, Field
+Widgets.FlowChips, Widgets.StyleChip = FlowChips, StyleChip

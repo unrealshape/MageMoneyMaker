@@ -1,144 +1,19 @@
 local _, ns = ...
 
-local WHITE = "Interface\\Buttons\\WHITE8x8"
-local W, PAD = 380, 14
-local INNER = W - 2 * PAD
+local Widgets = ns.Widgets
+local C, W, PAD, INNER, WHITE = Widgets.C, Widgets.W, Widgets.PAD, Widgets.INNER, Widgets.WHITE
+local Flat, Text, Line, Section = Widgets.Flat, Widgets.Text, Widgets.Line, Widgets.Section
+local Tooltip, Chip, Field = Widgets.Tooltip, Widgets.Chip, Widgets.Field
+local FlowChips, StyleChip = Widgets.FlowChips, Widgets.StyleChip
 
-local C = {
-  bg      = { 0.055, 0.059, 0.067, 0.96 },
-  panel   = { 0.086, 0.090, 0.102, 1 },
-  hover   = { 0.115, 0.120, 0.135, 1 },
-  border  = { 0.165, 0.173, 0.192, 1 },
-  text    = { 0.93, 0.93, 0.94, 1 },
-  muted   = { 0.52, 0.54, 0.58, 1 },
-  accent  = { 0.96, 0.76, 0.32, 1 },
-  accentBg = { 0.96, 0.76, 0.32, 0.12 },
-  green   = { 0.36, 0.80, 0.50, 1 },
-  red     = { 0.90, 0.38, 0.38, 1 },
-}
+local Window = {}
+ns.Window = Window
 
 local frame, statusPill, segButtons, netValue, netLabel, metaText
-local kpi, tiles, chips, fields = {}, {}, {}, {}
+local kpi, tiles = {}, {}
 local period = "session"
 
-local function Flat(f, bg, border)
-  if not f.SetBackdrop then Mixin(f, BackdropTemplateMixin) end
-  f:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-  f:SetBackdropColor(unpack(bg))
-  f:SetBackdropBorderColor(unpack(border or C.border))
-end
-
-local function Text(parent, size, color, justify)
-  local fs = parent:CreateFontString(nil, "OVERLAY")
-  fs:SetFont(STANDARD_TEXT_FONT, size, "")
-  fs:SetTextColor(unpack(color or C.text))
-  if justify then fs:SetJustifyH(justify) end
-  return fs
-end
-
-local function Line(parent, y)
-  local t = parent:CreateTexture(nil, "ARTWORK")
-  t:SetTexture(WHITE)
-  t:SetVertexColor(unpack(C.border))
-  t:SetHeight(1)
-  t:SetPoint("TOPLEFT", 0, y)
-  t:SetPoint("TOPRIGHT", 0, y)
-  return t
-end
-
-local function Section(parent, label, y)
-  local t = Text(parent, 10, C.muted)
-  t:SetPoint("TOPLEFT", PAD, y)
-  t:SetText(label:upper())
-  t:SetSpacing(2)
-  return y - 18
-end
-
-local function Tooltip(owner, title, ...)
-  local lines = { ... }
-  owner:SetScript("OnEnter", function(self)
-    if self.hoverBg then self:SetBackdropColor(unpack(C.hover)) end
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:AddLine(title, 1, 1, 1)
-    for _, l in ipairs(lines) do GameTooltip:AddLine(l, 0.7, 0.7, 0.72, true) end
-    GameTooltip:Show()
-  end)
-  owner:SetScript("OnLeave", function(self)
-    GameTooltip:Hide()
-    if self.hoverBg then ns.UI_Refresh() end
-  end)
-end
-
-local function Chip(parent, label, get, set, tip)
-  local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
-  b.text = Text(b, 11)
-  b.text:SetPoint("CENTER")
-  b.text:SetText(label)
-  b:SetSize(math.ceil(b.text:GetStringWidth()) + 22, 22)
-  b.get, b.set = get, set
-  b:SetScript("OnClick", function() set(not get()); ns.UI_Refresh() end)
-  if tip then Tooltip(b, label, tip) end
-  chips[#chips + 1] = b
-  return b
-end
-
-local function Field(parent, w, label, get, set, tip)
-  local e = CreateFrame("EditBox", nil, parent, "BackdropTemplate")
-  e:SetSize(w, 26)
-  e:SetAutoFocus(false)
-  e:SetMaxLetters(240)
-  e:SetFont(STANDARD_TEXT_FONT, 11, "")
-  e:SetTextColor(unpack(C.text))
-  Flat(e, C.panel)
-  e.label = Text(e, 10, C.muted)
-  e.label:SetPoint("LEFT", 9, 0)
-  e.label:SetText(label)
-  e:SetTextInsets(math.ceil(e.label:GetStringWidth()) + 16, 8, 0, 0)
-  e.get = get
-  e:SetScript("OnEditFocusGained", function(self) self:SetBackdropBorderColor(unpack(C.accent)) end)
-  e:SetScript("OnEditFocusLost", function(self)
-    self:SetBackdropBorderColor(unpack(C.border))
-    set(self:GetText())
-  end)
-  e:SetScript("OnTextChanged", function(self, user) if user then set(self:GetText()) end end)
-  e:SetScript("OnEnterPressed", e.ClearFocus)
-  e:SetScript("OnEscapePressed", e.ClearFocus)
-  if tip then
-    e:SetScript("OnEnter", function(self)
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:AddLine(label, 1, 1, 1)
-      GameTooltip:AddLine(tip, 0.7, 0.7, 0.72, true)
-      GameTooltip:Show()
-    end)
-    e:SetScript("OnLeave", GameTooltip_Hide)
-  end
-  fields[#fields + 1] = e
-  return e
-end
-
-local function FlowChips(parent, list, y)
-  local x = PAD
-  for _, b in ipairs(list) do
-    local w = b:GetWidth()
-    if x + w > W - PAD then x = PAD; y = y - 28 end
-    b:SetPoint("TOPLEFT", x, y)
-    x = x + w + 6
-  end
-  return y - 28
-end
-
-local function StyleChip(b, on)
-  if on then
-    Flat(b, C.accentBg, C.accent)
-    b.text:SetTextColor(unpack(C.accent))
-  else
-    Flat(b, C.panel, C.border)
-    b.text:SetTextColor(unpack(C.muted))
-  end
-end
-
-function ns.UI_Create()
-  if frame then return end
+local function CreateShell()
   local s = ns.Settings.db
 
   frame = CreateFrame("Frame", "MageMoneyMakerFrame", UIParent, "BackdropTemplate")
@@ -155,6 +30,10 @@ function ns.UI_Create()
   end
   tinsert(UISpecialFrames, "MageMoneyMakerFrame")
   frame:Hide()
+end
+
+local function CreateHeader(y)
+  local s = ns.Settings.db
 
   -- header is the drag handle
   local head = CreateFrame("Frame", nil, frame)
@@ -164,8 +43,8 @@ function ns.UI_Create()
   head:SetScript("OnDragStart", function() frame:StartMoving() end)
   head:SetScript("OnDragStop", function()
     frame:StopMovingOrSizing()
-    local p, _, rp, x, y = frame:GetPoint()
-    s.pos = { p, rp, x, y }
+    local p, _, rp, x, py = frame:GetPoint()
+    s.pos = { p, rp, x, py }
   end)
 
   local logo = head:CreateTexture(nil, "ARTWORK")
@@ -200,12 +79,14 @@ function ns.UI_Create()
   statusPill.dot:SetPoint("LEFT", 10, 0)
   statusPill.text = Text(statusPill, 11)
   statusPill.text:SetPoint("LEFT", statusPill.dot, "RIGHT", 7, 0)
-  statusPill:SetScript("OnClick", function() s.enabled = not s.enabled; ns.UI_Refresh() end)
+  statusPill:SetScript("OnClick", function() s.enabled = not s.enabled; Window.Refresh() end)
   Tooltip(statusPill, "Scanner", "Klick: Einladungen an- oder ausschalten.")
 
-  Line(frame, -44)
+  Line(frame, y - 44)
+  return y - 56
+end
 
-  local y = -56
+local function CreatePeriodSwitch(y)
   local seg = CreateFrame("Frame", nil, frame, "BackdropTemplate")
   seg:SetSize(INNER, 24)
   seg:SetPoint("TOPLEFT", PAD, y)
@@ -221,11 +102,13 @@ function ns.UI_Create()
     b.text:SetPoint("CENTER")
     b.text:SetText(p[2])
     b.key = p[1]
-    b:SetScript("OnClick", function() period = p[1]; ns.UI_Refresh() end)
+    b:SetScript("OnClick", function() period = p[1]; Window.Refresh() end)
     segButtons[i] = b
   end
+  return y - 40
+end
 
-  y = y - 40
+local function CreateMetrics(y)
   netLabel = Text(frame, 10, C.muted)
   netLabel:SetPoint("TOPLEFT", PAD, y)
   netLabel:SetText("NETTOGEWINN")
@@ -258,8 +141,12 @@ function ns.UI_Create()
   metaText:SetPoint("TOPLEFT", PAD, y)
   metaText:SetWidth(INNER)
   metaText:SetJustifyH("LEFT")
+  return y - 24
+end
 
-  y = Section(frame, "Einladen für", y - 24)
+local function CreateServices(y)
+  local s = ns.Settings.db
+  y = Section(frame, "Einladen für", y)
   local cols, gap = 4, 6
   local tW = (INNER - (cols - 1) * gap) / cols
   local n = 0
@@ -289,7 +176,7 @@ function ns.UI_Create()
         else
           s.dest[d.key] = not ns.Availability:IsActive(d)
         end
-        ns.UI_Refresh()
+        Window.Refresh()
       end)
       Tooltip(b, d.service and "Wasser verkaufen" or ("Portal: " .. d.name),
         "Linksklick: an oder aus.", "Rechtsklick: automatisch (aktiv, sobald erlernt).")
@@ -297,8 +184,11 @@ function ns.UI_Create()
       n = n + 1
     end
   end
-  y = y - math.ceil(n / cols) * (64 + gap) - 14
+  return y - math.ceil(n / cols) * (64 + gap) - 14
+end
 
+local function CreatePricesAndTexts(y)
+  local s = ns.Settings.db
   y = Section(frame, "Preise und Texte", y)
   local half = (INNER - 6) / 2
   Field(frame, half, "Portal", function() return s.portalPrice end, function(v) s.portalPrice = v end,
@@ -335,8 +225,11 @@ function ns.UI_Create()
     self:SetBackdropColor(unpack(C.accent))
     GameTooltip:Hide()
   end)
-  y = y - 28 - 20
+  return y - 28 - 20
+end
 
+local function CreateSources(y)
+  local s = ns.Settings.db
   y = Section(frame, "Chat-Quellen", y)
   local srcList = {}
   for _, ch in ipairs({
@@ -346,8 +239,11 @@ function ns.UI_Create()
       function() return s.channels[ch[1]] end,
       function(v) s.channels[ch[1]] = v end)
   end
-  y = FlowChips(frame, srcList, y) - 8
+  return FlowChips(frame, srcList, y) - 8
+end
 
+local function CreateOptions(y)
+  local s = ns.Settings.db
   y = Section(frame, "Optionen", y)
   local optList = {
     Chip(frame, "Flüstern: Stadtname reicht", function() return s.whisperLoose end, function(v) s.whisperLoose = v end,
@@ -362,8 +258,10 @@ function ns.UI_Create()
     Chip(frame, "Auto-Schlachtzug", function() return s.autoRaid end, function(v) s.autoRaid = v end,
       "Wandelt die Gruppe in einen Schlachtzug um, sobald sie voll ist."),
   }
-  y = FlowChips(frame, optList, y) - 6
+  return FlowChips(frame, optList, y) - 6
+end
 
+local function CreateFooter(y)
   Line(frame, y)
   local reset = CreateFrame("Button", nil, frame)
   reset:SetSize(120, 26)
@@ -379,13 +277,28 @@ function ns.UI_Create()
   ver:SetPoint("TOPRIGHT", -PAD, y - 12)
   local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
   ver:SetText("v" .. (getMeta and getMeta("MageMoneyMaker", "Version") or ""))
-
-  frame:SetHeight(-y + 30)
-  frame:SetScript("OnShow", ns.UI_Refresh)
-  ns.UI_Refresh()
+  return y
 end
 
-function ns.UI_Refresh()
+function Window.Create()
+  if frame then return end
+  CreateShell()
+
+  local y = CreateHeader(0)
+  y = CreatePeriodSwitch(y)
+  y = CreateMetrics(y)
+  y = CreateServices(y)
+  y = CreatePricesAndTexts(y)
+  y = CreateSources(y)
+  y = CreateOptions(y)
+  y = CreateFooter(y)
+
+  frame:SetHeight(-y + 30)
+  frame:SetScript("OnShow", Window.Refresh)
+  Window.Refresh()
+end
+
+function Window.Refresh()
   if not frame or not frame:IsShown() then return end
   local s = ns.Settings.db
 
@@ -451,18 +364,19 @@ function ns.UI_Refresh()
     b.state:SetText(state)
   end
 
-  for _, c in ipairs(chips) do StyleChip(c, c.get()) end
-  for _, e in ipairs(fields) do
+  for _, c in ipairs(Widgets.chips) do StyleChip(c, c.get()) end
+  for _, e in ipairs(Widgets.fields) do
     if not e:HasFocus() then e:SetText(e.get() or "") end
   end
 end
 
-function ns.UI_Toggle()
-  if not frame then ns.UI_Create() end
+function Window.Toggle()
+  if not frame then Window.Create() end
   frame:SetShown(not frame:IsShown())
 end
 
-ns.Stats.onChange = ns.UI_Refresh
-ns.Events.onChange = ns.UI_Refresh
-ns.Events.onLogin = ns.UI_Create
-ns.Commands.onToggle = ns.UI_Toggle
+Widgets.onChange = Window.Refresh
+ns.Stats.onChange = Window.Refresh
+ns.Events.onChange = Window.Refresh
+ns.Events.onLogin = Window.Create
+ns.Commands.onToggle = Window.Toggle
