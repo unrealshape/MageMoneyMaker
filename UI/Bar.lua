@@ -19,16 +19,32 @@ local function Place(button, width, x)
   return x + width + GAP
 end
 
+-- the list opens away from the nearer screen edge
+local function AnchorDropdown()
+  local top = frame:GetTop()
+  local lower = top
+    and (top - frame:GetHeight() / 2) * frame:GetEffectiveScale()
+      < UIParent:GetHeight() * UIParent:GetEffectiveScale() / 2
+  drop:ClearAllPoints()
+  if lower then
+    drop:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", 0, 2)
+  else
+    drop:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, -2)
+  end
+end
+
 local function ToggleGroup()
   drop:SetShown(not drop:IsShown())
-  if drop:IsShown() then groupPanel:Refresh() end
+  if drop:IsShown() then
+    AnchorDropdown()
+    groupPanel:Refresh()
+  end
 end
 
 -- child of the bar, so hiding the bar hides the list with it
 local function CreateDropdown(width)
   drop = CreateFrame("Frame", nil, frame, "BackdropTemplate")
   drop:SetSize(width, ns.GroupPanel.HEIGHT + 2 * PAD)
-  drop:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, -2)
   drop:EnableMouse(true)
   Flat(drop, C.bg)
   drop:Hide()
@@ -65,6 +81,7 @@ function Bar.Create()
     frame:StopMovingOrSizing()
     local p, _, rp, x, y = frame:GetPoint()
     s.barPos = { p, rp, x, y }
+    AnchorDropdown()
   end)
   Flat(frame, C.bg)
   if s.barPos then

@@ -9,6 +9,8 @@ ns.GroupPanel = GroupPanel
 
 local HEADER_H, ROW_H, PAGER_H, BUTTON_H, GAP = 16, 18, 18, 24, 4
 local NOBODY = "Niemand in der Gruppe"
+-- rows move up when someone leaves; a click already on its way must not hit the next player
+local SETTLE_SECONDS = 0.5
 
 GroupPanel.ROWS = 5
 
@@ -28,30 +30,38 @@ local function CreateRow(panel, width, index)
   row.name:SetWidth(width - 28)
   row.name:SetWordWrap(false)
   row.kick = Button(row, "×", function()
+    if row.changedAt and GetTime() - row.changedAt < SETTLE_SECONDS then return end
     ns.Group:Kick(row.member.name)
     panel:Refresh()
   end, "Aus der Gruppe entfernen")
   row.kick:SetSize(18, 16)
   row.kick:SetPoint("RIGHT", -1, 0)
+  row.kick.color = C.red
   return row
 end
 
 local function ShowMember(row, member, canKick, why)
+  local before = row.member
   row.member = member
+  local hovered = GameTooltip:IsShown() and GameTooltip:IsOwned(row.kick)
   if not member then
+    if hovered then GameTooltip:Hide() end
     row.name:SetText("")
     row.kick:Hide()
     row:Hide()
     return
   end
+  -- unreadable members carry no name, so secret values are never compared
+  if before and before.name ~= member.name then row.changedAt = GetTime() end
   row.name:SetText(member.display)
   row.name:SetTextColor(unpack(C.text))
   local readable = not member.secret and member.name ~= nil
-  StyleButton(row.kick, not (canKick and readable))
+  row.kick.title = member.name or member.display
   row.kick.reason = not canKick and why or "Name nicht lesbar."
-  row.kick.text:SetTextColor(unpack(row.kick.disabled and C.muted or C.red))
+  StyleButton(row.kick, not (canKick and readable))
   row.kick:Show()
   row:Show()
+  if hovered then row.kick:ShowTooltip() end
 end
 
 function GroupPanel.Create(parent, width, leaveLabel)
@@ -83,24 +93,28 @@ function GroupPanel.Create(parent, width, leaveLabel)
   local pageText = Text(pager, 10, C.muted)
   pageText:SetPoint("CENTER")
 
-  local half = (width - GAP) / 2
-  local kickAll = Button(panel, "Alle kicken", function()
-    if ns.Group:RequestKickAll() == "armed" then
-      C_Timer.After(ns.Group.CONFIRM_SECONDS + 0.1, function()
-        if Widgets.onChange then Widgets.onChange() end
-      end)
+  local function Changed()
+    if Widgets.onChange then Widgets.onChange() end
+  end
+  local function Confirming(result)
+    if result == "armed" then
+      C_Timer.After(ns.Group.CONFIRM_SECONDS + 0.1, Changed)
       -- window and bar must both show the pending confirmation
-      if Widgets.onChange then Widgets.onChange() end
+      Changed()
     end
     panel:Refresh()
+  end
+
+  local half = (width - GAP) / 2
+  local kickAll = Button(panel, "Alle kicken", function()
+    Confirming(ns.Group:RequestKickAll())
   end, "Entfernt alle anderen. Zur Bestätigung zweimal klicken.")
   kickAll:SetSize(half, BUTTON_H)
   kickAll:SetPoint("TOPLEFT", 0, -BUTTONS_Y)
 
   local leave = Button(panel, leaveLabel, function()
-    ns.Group:Leave()
-    panel:Refresh()
-  end, "Verlässt die Gruppe.")
+    Confirming(ns.Group:RequestLeave())
+  end, "Verlässt die Gruppe. Zur Bestätigung zweimal klicken.")
   leave:SetSize(half, BUTTON_H)
   leave:SetPoint("TOPLEFT", half + GAP, -BUTTONS_Y)
 
@@ -128,7 +142,9 @@ function GroupPanel.Create(parent, width, leaveLabel)
     kickAll.text:SetText(armed and "Wirklich alle?" or "Alle kicken")
     StyleButton(kickAll, not canKick, armed)
     kickAll.reason = why
-    StyleButton(leave, not IsInGroup())
+    local leaving = ns.Group:IsLeaveArmed()
+    leave.text:SetText(leaving and "Wirklich verlassen?" or leaveLabel)
+    StyleButton(leave, not IsInGroup(), leaving)
     leave.reason = "Du bist in keiner Gruppe."
   end
 

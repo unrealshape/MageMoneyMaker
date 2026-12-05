@@ -51,7 +51,7 @@ local ALLOWED = {
     .. "ClearFocus HasFocus SetText GetText"),
   Texture = set(REGION, "SetTexture SetVertexColor SetTexCoord SetDesaturated SetAlpha"),
   FontString = set(REGION, "SetFont SetTextColor SetJustifyH SetText GetText SetSpacing GetStringWidth SetWordWrap"),
-  GameTooltip = set(REGION, "SetOwner AddLine"),
+  GameTooltip = set(REGION, "SetOwner AddLine IsOwned"),
   Slider = set(REGION, FRAME,
     "SetOrientation SetMinMaxValues SetValueStep SetObeyStepOnDrag SetThumbTexture SetValue GetValue"),
 }
@@ -62,7 +62,7 @@ local function nothing() end
 for _, name in ipairs({
   "EnableMouse", "SetClampedToScreen", "SetMovable", "RegisterForDrag",
   "StartMoving", "StopMovingOrSizing", "RegisterForClicks", "SetBackdrop", "SetBackdropColor",
-  "SetBackdropBorderColor", "SetAutoFocus", "SetMaxLetters", "SetFont", "SetTextColor",
+  "SetBackdropBorderColor", "SetAutoFocus", "SetMaxLetters", "SetFont",
   "SetTextInsets", "SetJustifyH", "SetSpacing", "SetTexture", "SetVertexColor", "SetTexCoord",
   "SetDesaturated", "SetAlpha", "SetWordWrap", "SetOrientation", "SetMinMaxValues", "SetValueStep",
   "SetObeyStepOnDrag", "SetThumbTexture",
@@ -149,7 +149,10 @@ function methods.SetValue(self, value)
 end
 function methods.GetValue(self) return self._value end
 
-function methods.SetOwner(self) self._lines = {} end
+function methods.SetTextColor(self, r, g, b, a) self._color = { r, g, b, a } end
+
+function methods.SetOwner(self, owner) self._owner, self._lines = owner, {} end
+function methods.IsOwned(self, owner) return self._owner == owner end
 function methods.AddLine(self, text) self._lines[#self._lines + 1] = text end
 
 -- Uppercase keys are widget methods; anything else is a field the addon may probe.
@@ -332,9 +335,10 @@ function Instance:tooltip()
   return GameTooltip._lines
 end
 
-function Instance:drag(grip, cursorX)
+function Instance:drag(grip, fromX, toX)
+  self.state.cursor.x = fromX
   grip._scripts.OnMouseDown(grip, "LeftButton")
-  self.state.cursor.x = cursorX
+  self.state.cursor.x = toX
   grip._scripts.OnUpdate(grip, 0.01)
   grip._scripts.OnMouseUp(grip, "LeftButton")
 end
@@ -394,6 +398,7 @@ local function install(w, opts)
 
   CreateFrame = createFrame
   UIParent = newWidget(w, "Frame")
+  UIParent:SetSize(1366, 768)
   GameTooltip = newWidget(w, "GameTooltip")
   GameTooltip._lines = {}
   GameTooltip_Hide = function() GameTooltip:Hide() end

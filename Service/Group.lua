@@ -9,7 +9,7 @@ local LeaveFn = (C_PartyInfo and C_PartyInfo.LeaveParty) or LeaveParty
 
 Group.CONFIRM_SECONDS = 3
 
-local armedAt
+local armedAt, leaveArmedAt
 
 local function IsSecret(v)
   return issecretvalue and issecretvalue(v) or false
@@ -97,7 +97,25 @@ end
 
 function Group:Leave()
   if not IsInGroup() or not LeaveFn then return false end
-  armedAt = nil
+  armedAt, leaveArmedAt = nil, nil
   LeaveFn()
   return true
+end
+
+function Group:IsLeaveArmed()
+  if leaveArmedAt and (GetTime() - leaveArmedAt > self.CONFIRM_SECONDS or not IsInGroup()) then
+    leaveArmedAt = nil
+  end
+  return leaveArmedAt ~= nil
+end
+
+-- protected by the client: call only from a click handler
+function Group:RequestLeave()
+  local armed = self:IsLeaveArmed()
+  if not IsInGroup() then return "empty" end
+  if armed then
+    return self:Leave() and "left" or "denied"
+  end
+  leaveArmedAt = GetTime()
+  return "armed"
 end

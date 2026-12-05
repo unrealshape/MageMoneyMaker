@@ -152,7 +152,7 @@ end
 local function StyleButton(b, disabled, warn)
   b.disabled, b.warn = disabled and true or false, warn and true or false
   Flat(b, (b.warn and not b.disabled) and WARN or C.panel, C.border)
-  b.text:SetTextColor(unpack(b.disabled and C.muted or C.text))
+  b.text:SetTextColor(unpack(b.disabled and C.muted or b.color or C.text))
 end
 
 -- a real Disable() would also swallow the tooltip that explains why
@@ -167,14 +167,15 @@ local function Button(parent, label, onClick, tip)
     if self.disabled then return end
     onClick(self, button)
   end)
-  b:SetScript("OnEnter", function(self)
+  b.ShowTooltip = function(self)
     if not self.disabled then self:SetBackdropColor(unpack(C.hover)) end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:AddLine(self.title, 1, 1, 1)
     local line = self.disabled and self.reason or tip
     if line then GameTooltip:AddLine(line, 0.7, 0.7, 0.72, true) end
     GameTooltip:Show()
-  end)
+  end
+  b:SetScript("OnEnter", b.ShowTooltip)
   b:SetScript("OnLeave", function(self)
     StyleButton(self, self.disabled, self.warn)
     GameTooltip:Hide()

@@ -134,3 +134,31 @@ test("name updates of group units refresh the views", function()
   end
   eq(n, 2)
 end)
+
+test("leave needs a confirmation that expires", function()
+  local w = Wow.boot({ members = { "Bob" } })
+  w.state.hardware = true
+  eq(G():RequestLeave(), "armed"); eq(G():IsLeaveArmed(), true)
+  w:advance(3.5)
+  eq(G():IsLeaveArmed(), false)
+  eq(G():RequestLeave(), "armed"); eq(w.leaves, 0)
+  w:advance(1)
+  eq(G():RequestLeave(), "left"); eq(w.leaves, 1)
+  eq(G():IsLeaveArmed(), false)
+end)
+
+test("leave outside a group stays disarmed", function()
+  Wow.boot()
+  eq(G():RequestLeave(), "empty"); eq(G():IsLeaveArmed(), false)
+end)
+
+test("an emptied group disarms leave", function()
+  local w = Wow.boot({ members = { "Bob" } })
+  w.state.hardware = true
+  eq(G():RequestLeave(), "armed")
+  w:leave("Bob")
+  w:join("Cid")
+  eq(G():IsLeaveArmed(), false)
+  eq(G():RequestLeave(), "armed")
+  eq(w.leaves, 0)
+end)

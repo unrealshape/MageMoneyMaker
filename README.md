@@ -49,7 +49,7 @@ The window has three tabs. `Übersicht` holds the service icons, the statistics 
 
 To change the size, drag the dotted corner at the bottom right or use the `Größe` slider on `Optionen` (70 to 130 % in steps of 5). The size is saved.
 
-The group list shows five players per page; `<` and `>` turn the page in larger groups. `×` removes that player. `Alle kicken` asks for a second click (`Wirklich alle?`) within 3 seconds. `Gruppe verlassen` leaves the group. Disabled buttons explain the reason on hover. A player whose name the client hides is shown as `Unbekannt` and cannot be kicked.
+The group list shows five players per page; `<` and `>` turn the page in larger groups. `×` removes that player. `Alle kicken` asks for a second click (`Wirklich alle?`) within 3 seconds. `Gruppe verlassen` leaves the group after a second click (`Wirklich verlassen?`) within 3 seconds. The `×` tooltip names the player; right after a row changes, its `×` ignores clicks for half a second. Disabled buttons explain the reason on hover. A player whose name the client hides is shown as `Unbekannt` and cannot be kicked.
 
 The mini bar is shown after login. Its buttons turn inviting on and off (`Aktiv` or `Pausiert`), post the advert (`Werbung`, with the same preview on hover as in the window), open the group list (`Gruppe N`, where N counts the other members; the leave button there is `Verlassen`) and open or close the window (`Fenster`). Drag it by the dotted grip or its border; the position is saved. Escape does not close it. Hide or show it with the `Mini-Leiste` option on the `Optionen` tab or with `/mmm leiste`.
 

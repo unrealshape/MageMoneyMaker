@@ -200,7 +200,9 @@ test("bar group button counts others and opens the list", function()
   ok(not shown("Bob"))
   w:click(button)
   ok(shown("Bob")); ok(shown("Verlassen"))
-  w:click(w:byText("Verlassen", bar(w)))
+  local leave = w:byText("Verlassen", bar(w))
+  w:click(leave)
+  w:click(leave)
   eq(w.leaves, 1)
   w:click(button)
   ok(not shown("Bob"))
@@ -224,4 +226,50 @@ test("an armed kick all shows in window and bar", function()
   local armed = w:byText("Wirklich alle?", window(w))
   w:click(armed)
   eq(w.kicks, { "Bob" })
+end)
+
+test("an armed leave shows in window and bar", function()
+  local w = Wow.boot({ members = { "Bob" } })
+  w:slash("")
+  w:click(w:byText("Gruppe 1", bar(w)))
+  w:click(w:byText("Verlassen", bar(w)))
+  eq(w.leaves, 0)
+  w:click(w:byText("Wirklich verlassen?", window(w)))
+  eq(w.leaves, 1)
+end)
+
+local function dropdown(w)
+  return w:byText("Niemand in der Gruppe", bar(w))._parent._parent
+end
+
+local function dropAnchor(w)
+  local point, relativeTo, relativePoint, x, y = dropdown(w):GetPoint()
+  ok(relativeTo == bar(w), "dropdown not anchored to the bar")
+  return { point, relativePoint, x, y }
+end
+
+test("group list opens downward in the upper half", function()
+  local w = Wow.boot()
+  w:click(w:byText("Gruppe 0", bar(w)))
+  eq(dropAnchor(w), { "TOPLEFT", "BOTTOMLEFT", 0, -2 })
+end)
+
+test("group list opens upward in the lower half", function()
+  local w = Wow.boot()
+  bar(w)._top = 100
+  local button = w:byText("Gruppe 0", bar(w))
+  w:click(button)
+  eq(dropAnchor(w), { "BOTTOMLEFT", "TOPLEFT", 0, 2 })
+  w:click(button)
+  bar(w)._top = 600
+  w:click(button)
+  eq(dropAnchor(w), { "TOPLEFT", "BOTTOMLEFT", 0, -2 })
+end)
+
+test("an open group list flips when the bar is moved", function()
+  local w = Wow.boot()
+  w:click(w:byText("Gruppe 0", bar(w)))
+  bar(w)._top = 100
+  bar(w)._scripts.OnDragStop(bar(w))
+  eq(dropAnchor(w), { "BOTTOMLEFT", "TOPLEFT", 0, 2 })
 end)

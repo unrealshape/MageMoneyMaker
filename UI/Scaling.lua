@@ -30,22 +30,33 @@ function Scaling.Grip(frame, baseWidth, onScale, onDone)
     t:SetPoint("BOTTOMLEFT", dot[1], dot[2])
   end
 
-  local dragging, last = false, nil
+  local dragging, changed, last, offset = false, false, nil, 0
 
-  grip:SetScript("OnMouseDown", function() dragging, last = true, nil end)
+  local function Cursor()
+    return GetCursorPosition() / UIParent:GetEffectiveScale()
+  end
+  local function LeftUi()
+    return frame:GetLeft() * frame:GetScale()
+  end
+
+  grip:SetScript("OnMouseDown", function()
+    dragging, changed = true, false
+    last = ns.Settings.SnapScale(frame:GetScale() * 100)
+    -- the cursor sits somewhere on the grip, not exactly on the right edge
+    offset = Cursor() - (LeftUi() + baseWidth * frame:GetScale())
+  end)
   grip:SetScript("OnUpdate", function()
     if not dragging then return end
-    local cursor = GetCursorPosition() / UIParent:GetEffectiveScale()
-    local leftUi = frame:GetLeft() * frame:GetScale()
-    local percent = ns.Settings.SnapScale((cursor - leftUi) / baseWidth * 100)
+    local percent = ns.Settings.SnapScale((Cursor() - offset - LeftUi()) / baseWidth * 100)
     if percent ~= last then
-      last = percent
+      last, changed = percent, true
       onScale(percent)
     end
   end)
   grip:SetScript("OnMouseUp", function()
     dragging = false
-    if last then onDone(last) end
+    if changed then onDone(last) end
+    changed = false
   end)
   -- closing the window mid-drag would never deliver OnMouseUp
   grip:SetScript("OnHide", function() dragging = false end)

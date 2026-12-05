@@ -68,8 +68,9 @@ end
 
 function handlers.GROUP_ROSTER_UPDATE()
   Inviter:OnRoster()
-  -- drops a pending kick-all confirmation if the group is gone
+  -- drops pending confirmations if the group is gone
   ns.Group:IsArmed()
+  ns.Group:IsLeaveArmed()
   Events:Changed()
 end
 

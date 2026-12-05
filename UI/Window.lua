@@ -277,9 +277,9 @@ local function Option(label, key, tip)
   return { label, function() return s[key] end, function(v) s[key] = v end, tip }
 end
 
-local function Source(label, channel)
+local function Source(label, channel, tip)
   local s = ns.Settings.db
-  return { label, function() return s.channels[channel] end, function(v) s.channels[channel] = v end }
+  return { label, function() return s.channels[channel] end, function(v) s.channels[channel] = v end, tip }
 end
 
 local function CreateSlider(parent, y)
@@ -310,14 +310,15 @@ end
 local function CreateOptions(parent)
   local y = Heading(parent, "Chat lesen", 0)
   y = PlaceChecks(parent, y, {
-    Source("Handel", "CHANNEL"), Source("Sagen", "SAY"), Source("Schreien", "YELL"), Source("Flüstern", "WHISPER"),
+    Source("Handel und Kanäle", "CHANNEL", "Liest den Handelschannel und alle anderen Chat-Kanäle."),
+    Source("Sagen", "SAY"), Source("Schreien", "YELL"), Source("Flüstern", "WHISPER"),
   })
 
   y = Heading(parent, "Verhalten", y - 8)
   y = PlaceChecks(parent, y, {
     Option("Begrüßung flüstern", "whisperPrice", "Flüstert beim Einladen die Begrüßung mit Preis."),
     Option("Abschied flüstern", "sendBye", "Flüstert nach einem bezahlten Handel den Abschiedstext."),
-    Option("Nur Stadtname", "whisperLoose",
+    Option("Flüstern: Stadt ok", "whisperLoose",
       "Bei Flüsternachrichten genügt der Stadtname, ein Kaufwort wie WTB ist nicht nötig."),
     Option("Deutsch", "german",
       "Werbung und {angebot} auf Deutsch statt Englisch. Deine eigenen Texte bleiben, wie du sie schreibst."),
