@@ -21,11 +21,11 @@ local function anchor(frame)
   return { point, relativePoint, x, y }
 end
 
-test("bar is shown at login with its four buttons", function()
+test("bar is shown at login with its five buttons", function()
   local w = Wow.boot()
   eq(bar(w):IsShown(), true)
   eq(w:db().settings.barShown, true)
-  for _, text in ipairs({ "Aktiv", "Werbung", "Gruppe 0", "Fenster" }) do
+  for _, text in ipairs({ "Aktiv", "Werbung", "Gruppe 0", "Anfragen 0", "Fenster" }) do
     ok(w:byText(text, bar(w)), "missing button " .. text)
   end
   eq(window(w):IsShown(), false)
@@ -289,4 +289,52 @@ test("paused advert buttons are disabled and explain why", function()
   eq(w:byText("Werbung", bar(w)).paused, false)
   w:hover(w:byText("Werbung", bar(w)))
   eq(w:tooltip(), { "Vorschau", AD })
+end)
+
+test("bar requests dropdown invites", function()
+  local w = Wow.boot()
+  local button = w:byText("Anfragen 0", bar(w))
+  w:chat("CHAT_MSG_CHANNEL", "lf mage", "Ann")
+  eq(w:textsOf(button), { "Anfragen 1" })
+  w:click(button)
+  w:click(w:byText("Ann", bar(w)).invite)
+  eq(w.invites, { "Ann" })
+  eq(w:textsOf(button), { "Anfragen 0" })
+  w:hover(button)
+  eq(w:tooltip(), { "Anfragen", "Klick: Anfragen öffnen oder schließen." })
+end)
+
+test("only one bar dropdown is open", function()
+  local w = Wow.boot()
+  local shown = function(t) for _, x in ipairs(w:allText()) do if x == t then return true end end end
+  w:click(w:byText("Gruppe 0", bar(w)))
+  w:click(w:byText("Anfragen 0", bar(w)))
+  ok(shown("Keine Anfragen")); ok(not shown("Niemand in der Gruppe"))
+  w:click(w:byText("Gruppe 0", bar(w)))
+  ok(shown("Niemand in der Gruppe")); ok(not shown("Keine Anfragen"))
+end)
+
+test("request list opens upward in the lower half", function()
+  local w = Wow.boot()
+  bar(w)._top = 100
+  w:click(w:byText("Anfragen 0", bar(w)))
+  local point, relativeTo, relativePoint, x, y = w:byText("Keine Anfragen", bar(w))._parent._parent:GetPoint()
+  ok(relativeTo == bar(w))
+  eq({ point, relativePoint, x, y }, { "BOTTOMLEFT", "TOPLEFT", 0, 2 })
+end)
+
+test("an open request list flips when the bar is moved", function()
+  local w = Wow.boot()
+  w:click(w:byText("Anfragen 0", bar(w)))
+  bar(w)._top = 100
+  bar(w)._scripts.OnDragStop(bar(w))
+  local drop = w:byText("Keine Anfragen", bar(w))._parent._parent
+  eq({ (drop:GetPoint()) }, { "BOTTOMLEFT" })
+end)
+
+test("bar request list follows new requests while open", function()
+  local w = Wow.boot()
+  w:click(w:byText("Anfragen 0", bar(w)))
+  w:chat("CHAT_MSG_CHANNEL", "lf mage", "Ann")
+  ok(w:byText("Ann", bar(w)))
 end)

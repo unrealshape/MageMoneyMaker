@@ -8,10 +8,10 @@ local Bar = {}
 ns.Bar = Bar
 
 local PAD, GAP, GRIP, BUTTON_H = 8, 6, 14, 24
-local STATUS_W, AD_W, GROUP_W, WINDOW_W = 84, 78, 66, 70
+local STATUS_W, AD_W, GROUP_W, REQUEST_W, WINDOW_W = 84, 78, 66, 84, 70
 
-local frame, statusButton, adButton, groupButton, windowButton
-local drop, groupPanel
+local frame, statusButton, adButton, groupButton, requestButton, windowButton
+local groupDrop, groupPanel, requestDrop, requestPanel
 
 local function Place(button, width, x)
   button:SetSize(width, BUTTON_H)
@@ -20,7 +20,7 @@ local function Place(button, width, x)
 end
 
 -- the list opens away from the nearer screen edge
-local function AnchorDropdown()
+local function AnchorDropdown(drop)
   local top = frame:GetTop()
   local lower = top
     and (top - frame:GetHeight() / 2) * frame:GetEffectiveScale()
@@ -33,23 +33,42 @@ local function AnchorDropdown()
   end
 end
 
-local function ToggleGroup()
+-- both lists share the same spot, so only one is open
+local function Toggle(drop, panel, other)
+  other:Hide()
   drop:SetShown(not drop:IsShown())
   if drop:IsShown() then
-    AnchorDropdown()
-    groupPanel:Refresh()
+    AnchorDropdown(drop)
+    panel:Refresh()
   end
 end
 
+local function ToggleGroup()
+  Toggle(groupDrop, groupPanel, requestDrop)
+end
+
+local function ToggleRequests()
+  Toggle(requestDrop, requestPanel, groupDrop)
+end
+
 -- child of the bar, so hiding the bar hides the list with it
-local function CreateDropdown(width)
-  drop = CreateFrame("Frame", nil, frame, "BackdropTemplate")
-  drop:SetSize(width, ns.GroupPanel.HEIGHT + 2 * PAD)
+local function CreateDropdown(width, height)
+  local drop = CreateFrame("Frame", nil, frame, "BackdropTemplate")
+  drop:SetSize(width, height + 2 * PAD)
   drop:EnableMouse(true)
   Flat(drop, C.bg)
   drop:Hide()
-  groupPanel = ns.GroupPanel.Create(drop, width - 2 * PAD, "Verlassen")
+  return drop
+end
+
+local function CreateDropdowns(width)
+  groupDrop = CreateDropdown(width, ns.GroupPanel.HEIGHT)
+  groupPanel = ns.GroupPanel.Create(groupDrop, width - 2 * PAD, "Verlassen")
   groupPanel:SetPoint("TOPLEFT", PAD, -PAD)
+
+  requestDrop = CreateDropdown(width, ns.RequestPanel.HEIGHT)
+  requestPanel = ns.RequestPanel.Create(requestDrop, width - 2 * PAD)
+  requestPanel:SetPoint("TOPLEFT", PAD, -PAD)
 end
 
 -- the buttons swallow the mouse, so the grip and a wide margin are what can be dragged
@@ -81,7 +100,8 @@ function Bar.Create()
     frame:StopMovingOrSizing()
     local p, _, rp, x, y = frame:GetPoint()
     s.barPos = { p, rp, x, y }
-    AnchorDropdown()
+    AnchorDropdown(groupDrop)
+    AnchorDropdown(requestDrop)
   end)
   Flat(frame, C.bg)
   if s.barPos then
@@ -100,6 +120,9 @@ function Bar.Create()
   -- the label carries a count, the tooltip title must not freeze it
   groupButton.title = "Gruppe"
   x = Place(groupButton, GROUP_W, x)
+  requestButton = Widgets.Button(frame, "Anfragen 0", ToggleRequests, "Klick: Anfragen öffnen oder schließen.")
+  requestButton.title = "Anfragen"
+  x = Place(requestButton, REQUEST_W, x)
 
   windowButton = CreateFrame("Button", nil, frame, "BackdropTemplate")
   windowButton.text = Text(windowButton, 11)
@@ -112,7 +135,7 @@ function Bar.Create()
 
   local width = x - GAP + PAD
   frame:SetSize(width, BUTTON_H + 2 * PAD)
-  CreateDropdown(width)
+  CreateDropdowns(width)
   Bar.Refresh()
 end
 
@@ -125,7 +148,10 @@ function Bar.Refresh()
   Flat(windowButton, C.panel, C.border)
   groupButton.text:SetText("Gruppe " .. ns.Group:Count())
   Widgets.StyleButton(groupButton, false)
-  if drop:IsShown() then groupPanel:Refresh() end
+  requestButton.text:SetText("Anfragen " .. ns.Requests:Count())
+  Widgets.StyleButton(requestButton, false)
+  if groupDrop:IsShown() then groupPanel:Refresh() end
+  if requestDrop:IsShown() then requestPanel:Refresh() end
 end
 
 local function RefreshViews()
