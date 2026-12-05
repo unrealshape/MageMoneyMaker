@@ -237,3 +237,68 @@ test("another class posts no advert", function()
   eq(#w.blocked, 0)
   eq(linesWith(w, "Kein Magier: Werbung wird nicht gepostet."), 1)
 end)
+
+local function openTrade(w, money, given)
+  w.state.trade = { money = money, given = given, name = "Alice" }
+  w:fire("TRADE_SHOW")
+  w:fire("TRADE_MONEY_CHANGED")
+end
+
+local function amounts(w, money, given)
+  w.state.trade.money, w.state.trade.given = money, given
+  w:fire("TRADE_MONEY_CHANGED")
+end
+
+local function completeTrade(w) w:fire("UI_INFO_MESSAGE", 1, ERR_TRADE_COMPLETE) end
+
+test("a different amount after an unaccept replaces the latch", function()
+  local w = Wow.boot()
+  openTrade(w, 10000)
+  w:fire("TRADE_ACCEPT_UPDATE", 1, 1)
+  w:fire("TRADE_ACCEPT_UPDATE", 0, 0)
+  amounts(w, 4000)
+  completeTrade(w)
+  eq(w:db().stats.total.income, 4000)
+end)
+
+test("the new amount counts when it is seen before the unaccept", function()
+  local w = Wow.boot()
+  openTrade(w, 10000)
+  w:fire("TRADE_ACCEPT_UPDATE", 1, 1)
+  amounts(w, 4000)
+  w:fire("TRADE_ACCEPT_UPDATE", 0, 0)
+  completeTrade(w)
+  eq(w:db().stats.total.income, 4000)
+end)
+
+test("a changed amount without an unaccept keeps the latch", function()
+  local w = Wow.boot()
+  openTrade(w, 10000)
+  w:fire("TRADE_ACCEPT_UPDATE", 1, 1)
+  amounts(w, 4000)
+  completeTrade(w)
+  eq(w:db().stats.total.income, 10000)
+end)
+
+test("fields cleared one by one around the completion keep the latch", function()
+  for _, order in ipairs({ { { 0, 3000 }, { 0, 0 } }, { { 10000, 0 }, { 0, 0 } } }) do
+    local w = Wow.boot()
+    openTrade(w, 10000, 3000)
+    w:fire("TRADE_ACCEPT_UPDATE", 1, 1)
+    w:fire("TRADE_ACCEPT_UPDATE", 0, 0)
+    for _, step in ipairs(order) do amounts(w, step[1], step[2]) end
+    completeTrade(w)
+    eq(w:db().stats.total.income, 7000)
+  end
+end)
+
+test("a new double accept needs a new unaccept before the latch drops", function()
+  local w = Wow.boot()
+  openTrade(w, 10000)
+  w:fire("TRADE_ACCEPT_UPDATE", 1, 1)
+  w:fire("TRADE_ACCEPT_UPDATE", 0, 0)
+  w:fire("TRADE_ACCEPT_UPDATE", 1, 1)
+  amounts(w, 4000)
+  completeTrade(w)
+  eq(w:db().stats.total.income, 10000)
+end)
