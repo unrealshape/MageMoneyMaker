@@ -8,10 +8,11 @@ local RequestPanel = {}
 ns.RequestPanel = RequestPanel
 
 local HEADER_H, ROW_H, GAP = 16, 18, 4
-local NAME_W, INVITE_W, DISMISS_W = 64, 52, 18
+local NAME_W, DEST_W, INVITE_W, DISMISS_W = 64, 54, 52, 18
 local EMPTY, PAUSED = "Keine Anfragen", "Pausiert: keine Anfragen"
 -- rows move when a request arrives or leaves; a click already on its way must not hit the next player
 local SETTLE_SECONDS = 0.5
+local DEFAULT_INVITE_TIP = 'Lädt ein. Nach der Stadt wird nur gefragt, wenn "Begrüßung flüstern" an ist.'
 
 RequestPanel.ROWS = 5
 RequestPanel.HEIGHT = HEADER_H + GAP + RequestPanel.ROWS * ROW_H
@@ -65,9 +66,14 @@ local function CreateRow(panel, width, index)
 
   -- called straight from the click: inviting needs the hardware event
   row.invite = Button(row, "Einladen", Act(function(sender) ns.Inviter:InviteRequest(sender) end),
-    'Lädt ein. Nach der Stadt wird nur gefragt, wenn "Begrüßung flüstern" an ist.')
+    DEFAULT_INVITE_TIP)
   row.invite:SetSize(INVITE_W, 16)
   row.invite:SetPoint("RIGHT", row.dismiss, "LEFT", -4, 0)
+
+  row.dest = Text(row, 10, C.accent, "LEFT")
+  row.dest:SetPoint("LEFT", NAME_W + 8, 0)
+  row.dest:SetWidth(DEST_W)
+  row.dest:SetWordWrap(false)
 
   row.text = Text(row, 10, C.muted, "LEFT")
   row.text:SetPoint("LEFT", NAME_W + 8, 0)
@@ -100,14 +106,28 @@ local function ShowEntry(row, entry, note)
     row.name:SetText(note or "")
     row.name:SetTextColor(unpack(C.muted))
     row.text:SetText("")
+    row.dest:SetText("")
+    if before then row.emptiedAt = GetTime() end
     return
   end
 
-  if before and before.sender ~= entry.sender then row.changedAt = GetTime() end
+  -- a row that was empty for a moment or showed someone else counts as changed, so a click
+  -- aimed at the old content cannot hit a new request
+  local now = GetTime()
+  if (before and before.sender ~= entry.sender)
+    or (not before and row.emptiedAt and now - row.emptiedAt < SETTLE_SECONDS)
+    or (not before and row.lastSender and row.lastSender ~= entry.sender) then
+    row.changedAt = now
+  end
+  row.lastSender = entry.sender
   row.name:SetWidth(NAME_W)
   row.name:SetText(entry.name)
   row.name:SetTextColor(unpack(C.text))
   row.text:SetText(Plain(entry.text))
+  local label = entry.dest and ns.Buyers.DestLabel(entry.dest)
+  row.dest:SetText(label or "")
+  row.text:SetPoint("LEFT", NAME_W + 8 + (label and DEST_W + 4 or 0), 0)
+  row.invite.tip = label and ("Lädt ein und nennt den Preis für " .. label .. ".") or nil
   if hovered then ShowRowTooltip(row) end
 end
 

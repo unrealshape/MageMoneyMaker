@@ -53,7 +53,8 @@ local ALLOWED = {
   FontString = set(REGION, "SetFont SetTextColor SetJustifyH SetText GetText SetSpacing GetStringWidth SetWordWrap"),
   GameTooltip = set(REGION, "SetOwner AddLine IsOwned"),
   Slider = set(REGION, FRAME,
-    "SetOrientation SetMinMaxValues SetValueStep SetObeyStepOnDrag SetThumbTexture SetValue GetValue"),
+    "SetOrientation SetMinMaxValues SetValueStep SetObeyStepOnDrag SetThumbTexture SetValue GetValue "
+    .. "SetHitRectInsets"),
 }
 
 local methods = {}
@@ -143,7 +144,11 @@ function methods.Show(self)
   if self._scripts.OnShow then self._scripts.OnShow(self) end
 end
 
-function methods.Hide(self) self._shown = false end
+function methods.Hide(self)
+  local was = self._shown
+  self._shown = false
+  if was and self._scripts.OnHide then self._scripts.OnHide(self) end
+end
 function methods.IsShown(self) return self._shown end
 
 function methods.SetShown(self, shown)
@@ -155,6 +160,8 @@ function methods.GetText(self) return self._text or "" end
 function methods.GetStringWidth(self) return #(self._text or "") * 6 end
 function methods.HasFocus(self) return self._focus or false end
 function methods.ClearFocus(self) self._focus = false end
+
+function methods.SetHitRectInsets(self, left, right, top, bottom) self._hit = { left, right, top, bottom } end
 
 function methods.SetValue(self, value)
   self._value = value
@@ -339,6 +346,11 @@ end
 function Instance:type(editbox, text)
   editbox:SetText(text)
   editbox._scripts.OnTextChanged(editbox, true)
+end
+
+function Instance:focus(editbox)
+  editbox._focus = true
+  editbox._scripts.OnEditFocusGained(editbox)
 end
 
 function Instance:blur(editbox)

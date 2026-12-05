@@ -61,6 +61,9 @@ function handlers.SPELLS_CHANGED()
   Events:Changed()
 end
 
+-- the rune count in the window follows the bags
+function handlers.BAG_UPDATE_DELAYED() Events:Changed() end
+
 function handlers.TRADE_SHOW() Trade:Open() end
 function handlers.TRADE_MONEY_CHANGED() Trade:UpdateMoney() end
 function handlers.TRADE_ACCEPT_UPDATE(player, target) Trade:Accept(player, target) end

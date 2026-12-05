@@ -103,6 +103,11 @@ function Bar.Create()
     AnchorDropdown(groupDrop)
     AnchorDropdown(requestDrop)
   end)
+  -- a drag or an edit in progress would otherwise survive the hide
+  frame:SetScript("OnHide", function()
+    frame:StopMovingOrSizing()
+    Widgets.ClearFocus()
+  end)
   Flat(frame, C.bg)
   if s.barPos then
     frame:SetPoint(s.barPos[1], UIParent, s.barPos[2], s.barPos[3], s.barPos[4])
@@ -148,7 +153,10 @@ function Bar.Refresh()
   Flat(windowButton, C.panel, C.border)
   groupButton.text:SetText("Gruppe " .. ns.Group:Count())
   Widgets.StyleButton(groupButton, false)
-  requestButton.text:SetText("Anfragen " .. ns.Requests:Count())
+  local waiting = ns.Requests:Count()
+  requestButton.text:SetText("Anfragen " .. waiting)
+  requestButton.highlight = waiting > 0
+  requestButton.color = waiting > 0 and C.accent or nil
   Widgets.StyleButton(requestButton, false)
   if groupDrop:IsShown() then groupPanel:Refresh() end
   if requestDrop:IsShown() then requestPanel:Refresh() end

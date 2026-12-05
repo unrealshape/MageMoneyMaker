@@ -91,9 +91,7 @@ end
 
 local function ShowPage(key)
   -- a hidden edit box must not keep the keyboard
-  for _, e in ipairs(Widgets.fields) do
-    if e:HasFocus() then e:ClearFocus() end
-  end
+  Widgets.ClearFocus()
   page = key
   Window.Refresh()
 end
@@ -139,19 +137,32 @@ local function ShowIconTooltip(b)
   local d = b.dest
   local active = ns.Availability:IsActive(d)
   local warn = OnWithoutSpell(d)
-  local state
-  if not ns.Availability.known[d.key] then
-    state = warn and "An - manuell" or "Nicht erlernt"
-  elseif ns.Settings.db.dest[d.key] ~= nil then
+  local known = ns.Availability.known[d.key]
+  local manual = ns.Settings.db.dest[d.key] ~= nil
+  local state, why
+  if manual then
     state = active and "An - manuell" or "Aus - manuell"
-  else
+    if warn then
+      why = "Von Hand an, aber Zauber nicht erlernt: es wird eingeladen, du kannst aber nicht liefern."
+    elseif active then
+      why = "Von Hand an."
+    else
+      why = "Von Hand aus. Rechtsklick: zurück auf automatisch."
+    end
+  elseif known then
     state = active and "An" or "Aus"
+    why = active and "Automatisch an, weil der Zauber erlernt ist." or "Automatisch aus."
+  else
+    state = "Nicht erlernt"
+    why = "Automatisch aus, weil der Zauber nicht erlernt ist."
   end
   GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
   GameTooltip:AddLine(d.service and "Wasser verkaufen" or ("Portal: " .. d.name), 1, 1, 1)
   GameTooltip:AddLine(state, 0.96, 0.76, 0.32)
   if warn then
-    GameTooltip:AddLine("Zauber nicht erlernt: Käufer werden trotzdem eingeladen.", C.red[1], C.red[2], C.red[3], true)
+    GameTooltip:AddLine(why, C.red[1], C.red[2], C.red[3], true)
+  else
+    GameTooltip:AddLine(why, 0.7, 0.7, 0.72, true)
   end
   GameTooltip:AddLine("Linksklick: an oder aus.", 0.7, 0.7, 0.72, true)
   GameTooltip:AddLine("Rechtsklick: automatisch (aktiv, sobald erlernt).", 0.7, 0.7, 0.72, true)
@@ -317,6 +328,8 @@ local function CreateSlider(parent, y)
   slider:SetPoint("TOPLEFT", 40, y)
   -- created without a template, the slider would not react to the mouse
   slider:EnableMouse(true)
+  -- the bar is only 12 high; the taller hit area makes it easy to grab
+  if slider.SetHitRectInsets then slider:SetHitRectInsets(0, 0, -8, -8) end
   Flat(slider, C.panel)
   slider:SetOrientation("HORIZONTAL")
   slider:SetMinMaxValues(settings.SCALE_MIN, settings.SCALE_MAX)
@@ -424,6 +437,11 @@ function Window.Create()
 
   ns.Scaling.Grip(frame, W, Window.SetScale, Window.SetScale)
   frame:SetScript("OnShow", Window.Refresh)
+  -- a drag or an edit in progress would otherwise survive the hide
+  frame:SetScript("OnHide", function()
+    frame:StopMovingOrSizing()
+    Widgets.ClearFocus()
+  end)
   SyncSlider(ns.Settings.db.scale)
   Window.Refresh()
 end
@@ -469,8 +487,14 @@ local function RefreshOverview()
 
   local count = (C_Item and C_Item.GetItemCount) or GetItemCount
   local runes = ns.Destinations.runes
-  inventoryText:SetText(string.format("Runen im Gepäck: %d Portal, %d Teleport",
-    count(runes.portal) or 0, count(runes.teleport) or 0))
+  -- a missing function, a nil or a secret result must not break the whole window
+  local function Runes(id)
+    local n = count and count(id)
+    if (issecretvalue and issecretvalue(n)) or type(n) ~= "number" then return "?" end
+    return tostring(n)
+  end
+  inventoryText:SetText(string.format("Runen im Gepäck: %s Portal, %s Teleport",
+    Runes(runes.portal), Runes(runes.teleport)))
 
   groupPanel:Refresh()
 end
@@ -483,7 +507,8 @@ function Window.Refresh()
   Widgets.StyleAd(postButton, s.enabled)
   for _, b in ipairs(tabs) do
     local selected = b.key == page
-    b.text:SetTextColor(unpack(selected and C.text or C.muted))
+    local waiting = b.key == "requests" and ns.Requests:Count() > 0
+    b.text:SetTextColor(unpack(waiting and C.accent or selected and C.text or C.muted))
     b.line:SetShown(selected)
     pages[b.key]:SetShown(selected)
     if b.key == "requests" then
@@ -508,7 +533,11 @@ function Window.Refresh()
 end
 
 function Window.Toggle()
-  if not frame then Window.Create() end
+  -- the window is built at login; before that its data does not exist yet
+  if not frame then
+    ns.Messages.Print("Das Fenster ist erst nach dem Login verfügbar.")
+    return
+  end
   frame:SetShown(not frame:IsShown())
 end
 

@@ -12,6 +12,9 @@ local NOBODY = "Niemand in der Gruppe"
 -- rows move up when someone leaves; a click already on its way must not hit the next player
 local SETTLE_SECONDS = 0.5
 local DEST_W = 72
+-- a double click would arm and confirm in one go
+local CONFIRM_DELAY = 0.5
+local armedSince = {}
 
 GroupPanel.ROWS = 5
 
@@ -108,24 +111,30 @@ function GroupPanel.Create(parent, width, leaveLabel)
   local function Changed()
     if Widgets.onChange then Widgets.onChange() end
   end
-  local function Confirming(result)
+  local function Confirming(kind, result)
     if result == "armed" then
+      armedSince[kind] = GetTime()
       C_Timer.After(ns.Group.CONFIRM_SECONDS + 0.1, Changed)
-      -- window and bar must both show the pending confirmation
-      Changed()
     end
+    -- window and bar both draw the confirmation from the service, armed or done
+    Changed()
     panel:Refresh()
+  end
+  local function TooSoon(kind, armed)
+    return armed and armedSince[kind] and GetTime() - armedSince[kind] < CONFIRM_DELAY
   end
 
   local half = (width - GAP) / 2
   local kickAll = Button(panel, "Alle kicken", function()
-    Confirming(ns.Group:RequestKickAll())
+    if TooSoon("kick", ns.Group:IsArmed()) then return end
+    Confirming("kick", ns.Group:RequestKickAll())
   end, "Entfernt alle anderen. Zur Bestätigung zweimal klicken.")
   kickAll:SetSize(half, BUTTON_H)
   kickAll:SetPoint("TOPLEFT", 0, -BUTTONS_Y)
 
   local leave = Button(panel, leaveLabel, function()
-    Confirming(ns.Group:RequestLeave())
+    if TooSoon("leave", ns.Group:IsLeaveArmed()) then return end
+    Confirming("leave", ns.Group:RequestLeave())
   end, "Verlässt die Gruppe. Zur Bestätigung zweimal klicken.")
   leave:SetSize(half, BUTTON_H)
   leave:SetPoint("TOPLEFT", half + GAP, -BUTTONS_Y)
@@ -157,8 +166,9 @@ function GroupPanel.Create(parent, width, leaveLabel)
     kickAll.reason = why
     local leaving = ns.Group:IsLeaveArmed()
     leave.text:SetText(leaving and "Wirklich verlassen?" or leaveLabel)
-    StyleButton(leave, not IsInGroup(), leaving)
-    leave.reason = "Du bist in keiner Gruppe."
+    local canLeave, whyLeave = ns.Group:CanLeave()
+    StyleButton(leave, not canLeave, leaving)
+    leave.reason = whyLeave
   end
 
   return panel

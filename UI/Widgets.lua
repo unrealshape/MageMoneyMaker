@@ -77,14 +77,24 @@ local function Field(parent, w, label, get, set, tip)
   e.label:SetText(label)
   e:SetTextInsets(math.ceil(e.label:GetStringWidth()) + 16, 8, 0, 0)
   e.get = get
-  e:SetScript("OnEditFocusGained", function(self) self:SetBackdropBorderColor(unpack(C.accent)) end)
+  e:SetScript("OnEditFocusGained", function(self)
+    self.original = self:GetText()
+    self:SetBackdropBorderColor(unpack(C.accent))
+  end)
   e:SetScript("OnEditFocusLost", function(self)
     self:SetBackdropBorderColor(unpack(C.border))
     set(self:GetText())
   end)
   e:SetScript("OnTextChanged", function(self, user) if user then set(self:GetText()) end end)
   e:SetScript("OnEnterPressed", e.ClearFocus)
-  e:SetScript("OnEscapePressed", e.ClearFocus)
+  -- the fields save while typing, so the saved value is put back as well
+  e:SetScript("OnEscapePressed", function(self)
+    if self.original then
+      self:SetText(self.original)
+      set(self.original)
+    end
+    self:ClearFocus()
+  end)
   if tip then
     e:SetScript("OnEnter", function(self)
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -96,6 +106,12 @@ local function Field(parent, w, label, get, set, tip)
   end
   Widgets.fields[#Widgets.fields + 1] = e
   return e
+end
+
+local function ClearFocus()
+  for _, e in ipairs(Widgets.fields) do
+    if e:HasFocus() then e:ClearFocus() end
+  end
 end
 
 local function StatusPill(parent)
@@ -162,7 +178,7 @@ end
 
 local function StyleButton(b, disabled, warn)
   b.disabled, b.warn = disabled and true or false, warn and true or false
-  Flat(b, (b.warn and not b.disabled) and WARN or C.panel, C.border)
+  Flat(b, (b.warn and not b.disabled) and WARN or C.panel, b.highlight and C.accent or C.border)
   b.text:SetTextColor(unpack(b.disabled and C.muted or b.color or C.text))
 end
 
@@ -182,7 +198,7 @@ local function Button(parent, label, onClick, tip)
     if not self.disabled then self:SetBackdropColor(unpack(C.hover)) end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:AddLine(self.title, 1, 1, 1)
-    local line = self.disabled and self.reason or tip
+    local line = self.disabled and self.reason or self.tip or tip
     if line then GameTooltip:AddLine(line, 0.7, 0.7, 0.72, true) end
     GameTooltip:Show()
   end
@@ -219,6 +235,6 @@ end
 Widgets.Flat, Widgets.Text, Widgets.Line = Flat, Text, Line
 Widgets.StatusPill, Widgets.StyleStatus = StatusPill, StyleStatus
 Widgets.AdButton, Widgets.StyleAd = AdButton, StyleAd
-Widgets.Tooltip, Widgets.Field = Tooltip, Field
+Widgets.Tooltip, Widgets.Field, Widgets.ClearFocus = Tooltip, Field, ClearFocus
 Widgets.Button, Widgets.StyleButton = Button, StyleButton
 Widgets.Check, Widgets.StyleCheck = Check, StyleCheck
