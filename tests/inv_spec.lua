@@ -672,3 +672,99 @@ test("requests of players who joined are dropped at once", function()
   eq(w:textsOf(button), { "Anfragen 1" })
   eq(R():List()[1].name, "Bob")
 end)
+
+local function rowOf(name)
+  for _, row in ipairs(R():List()) do
+    if row.name == name then return { row.name, row.dest and row.dest.key } end
+  end
+end
+
+test("recognized buyers who cannot be invited wait on the request list", function()
+  local cases = {
+    { why = "kein Leiter", members = 1, leader = false },
+    { why = "Gruppe voll", members = 4 },
+    { why = "Schlachtzug voll", members = 39, raid = true },
+  }
+  for _, case in ipairs(cases) do
+    local w = Wow.boot({ members = others(case.members) })
+    w.state.group.leader = case.leader ~= false
+    w.state.group.raid = case.raid or false
+    w:slash("debug")
+    whisper(w, "org", "Ann")
+    eq(#w.invites, 0, case.why)
+    has(lineWith(w, "nicht eingeladen"), "nicht eingeladen (" .. case.why .. "): Ann", case.why)
+    eq(rowOf("Ann"), { "Ann", "ORG" }, case.why)
+    whisper(w, "org", "Member1")
+    eq(R():Count(), 1, case.why)
+  end
+end)
+
+test("a listed buyer is invited with the stored destination", function()
+  local w = Wow.boot({ members = others(4) })
+  channel(w, "wtb port org", "Ann")
+  whisper(w, "inv", "Bob")
+  channel(w, "wtb port uc", "Cid")
+  eq({ rowOf("Ann"), rowOf("Bob"), rowOf("Cid") }, { { "Ann", "ORG" }, { "Bob" }, { "Cid", "UC" } })
+  w:db().settings.dest.UC = false
+  w:leave("Member1"); w:leave("Member2"); w:leave("Member3")
+  for _, name in ipairs({ "Ann", "Bob", "Cid" }) do
+    eq(MageMoneyMaker.Inviter:InviteRequest(name), "invited", name)
+  end
+  eq(w.invites, { "Ann", "Bob", "Cid" })
+  eq(w.sent, {
+    { "Hi Ann! Portal to Orgrimmar: 1g. Please open trade once you're in the group.", "WHISPER", nil, "Ann" },
+    { ASK, "WHISPER", nil, "Bob" },
+    { ASK, "WHISPER", nil, "Cid" },
+  })
+  eq({ B():Label("Ann"), B():Label("Bob"), B():Label("Cid") }, { "Orgrimmar", "?", "?" })
+end)
+
+test("at most ten automatic invites a minute, the rest is listed", function()
+  local w = Wow.boot()
+  eq(MageMoneyMaker.Inviter.MAX_PER_MINUTE, 10)
+  w:slash("debug")
+  for i = 1, 11 do whisper(w, "org", "P" .. i) end
+  eq(#w.invites, 10)
+  eq(rowOf("P11"), { "P11", "ORG" })
+  has(lineWith(w, "nicht eingeladen"), "P11")
+  w:advance(30)
+  eq(MageMoneyMaker.Inviter:InviteRequest("P11"), "invited")
+  w:advance(30)
+  for i = 12, 21 do whisper(w, "org", "P" .. i) end
+  eq(#w.invites, 21)
+  whisper(w, "org", "P22")
+  eq(#w.invites, 21)
+  eq(rowOf("P22"), { "P22", "ORG" })
+end)
+
+test("a full party becomes a raid first and nobody is invited in that frame", function()
+  local w = Wow.boot({ members = others(4) })
+  w:db().settings.autoRaid = true
+  w:slash("debug")
+  whisper(w, "org", "Ann")
+  eq(w.raidConversions, 1)
+  has(lineWith(w, "nicht eingeladen"), "nicht eingeladen (Gruppe wird Schlachtzug): Ann")
+  eq(rowOf("Ann"), { "Ann", "ORG" })
+  whisper(w, "org", "Bob")
+  eq(#w.invites, 0)
+  eq(MageMoneyMaker.Inviter:InviteRequest("Ann"), "Gruppe wird Schlachtzug")
+  eq(w.raidConversions, 1)
+  w:advance(0.1)
+  eq(MageMoneyMaker.Inviter:InviteRequest("Ann"), "invited")
+  whisper(w, "org", "Cid")
+  eq(w.invites, { "Ann", "Cid" })
+end)
+
+test("the click converts a full party too and asks for a second click", function()
+  local w = Wow.boot({ members = others(4) })
+  w:db().settings.autoRaid = true
+  channel(w, "lf mage", "Ann")
+  eq(MageMoneyMaker.Inviter:InviteRequest("Ann"), "Gruppe wird Schlachtzug")
+  eq(w.raidConversions, 1)
+  eq(lineWith(w, "Ann nicht eingeladen"),
+    "|cff66ccffMoneyMaker|r: Ann nicht eingeladen (Gruppe wird Schlachtzug): bitte noch einmal klicken.")
+  eq(R():Count(), 1)
+  w:advance(1)
+  eq(MageMoneyMaker.Inviter:InviteRequest("Ann"), "invited")
+  eq(w.invites, { "Ann" })
+end)

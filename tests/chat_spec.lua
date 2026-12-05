@@ -132,6 +132,10 @@ test("full party with auto raid", function()
   w:db().settings.autoRaid = true
   whisper(w, "org")
   eq(w.raidConversions, 1)
+  eq(#w.invites, 0)
+  eq(MageMoneyMaker.Requests:Count(), 1)
+  w:advance(1)
+  whisper(w, "org")
   eq(#w.invites, 1)
 end)
 

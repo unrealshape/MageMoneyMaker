@@ -14,10 +14,24 @@ Inviter.CHANNEL_OF = {
   CHAT_MSG_WHISPER = "WHISPER",
 }
 
+Inviter.MAX_PER_MINUTE = 10
+
+local CONVERTING = "Gruppe wird Schlachtzug"
+local LIMITED = "Limit " .. Inviter.MAX_PER_MINUTE .. " pro Minute"
+
 local recent = {}
 local playerName
 local lastGroupSize = 0
 local loggedIn = false
+
+-- times of the last automatic invites, the oldest at nextSlot; filled once so that
+-- counting allocates nothing
+local inviteTimes, nextSlot = {}, 1
+for i = 1, Inviter.MAX_PER_MINUTE do inviteTimes[i] = false end
+
+-- GetTime() of the last raid conversion: the client converts later and may need a click,
+-- so nobody is invited in that frame
+local convertedAt
 
 local function IsSecret(v)
   return issecretvalue and issecretvalue(v) or false
@@ -30,11 +44,13 @@ end
 local function CanInvite()
   if IsInGroup() then
     if not (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then return false, "kein Leiter" end
+    if convertedAt == GetTime() then return false, CONVERTING end
     local n = GetNumGroupMembers()
     if not IsInRaid() and n >= 5 then
       if ns.Settings.db.autoRaid and C_PartyInfo and C_PartyInfo.ConvertToRaid then
+        convertedAt = GetTime()
         C_PartyInfo.ConvertToRaid()
-        return true
+        return false, CONVERTING
       end
       return false, "Gruppe voll"
     end
@@ -43,14 +59,27 @@ local function CanInvite()
   return true
 end
 
+local function OverLimit(now)
+  local oldest = inviteTimes[nextSlot]
+  return oldest and now - oldest < 60
+end
+
+local function CountInvite(now)
+  inviteTimes[nextSlot] = now
+  nextSlot = nextSlot % Inviter.MAX_PER_MINUTE + 1
+end
+
 function Inviter:Start()
   playerName = UnitName("player")
   lastGroupSize = GroupSize()
   loggedIn = true
 end
 
-local function Invite(sender, short, d, s)
-  recent[sender] = GetTime()
+-- a click on "Einladen" is the mage's decision, so it is neither limited nor counted
+local function Invite(sender, short, d, s, clicked)
+  local now = GetTime()
+  recent[sender] = now
+  if not clicked then CountInvite(now) end
   InviteFn(sender)
   local known = Buyers:Remember(sender, d)
   ns.Requests:Dismiss(sender)
@@ -112,8 +141,18 @@ function Inviter:OnChat(event, msg, sender)
   end
   if UnitInParty(short) or UnitInRaid(short) then return end
 
-  local ok, why = CanInvite()
-  if not ok then Messages.Debug("nicht eingeladen (" .. why .. "):", short) return end
+  -- a recognized buyer who cannot be invited right now waits on the request list
+  local ok, why
+  if OverLimit(now) then
+    ok, why = false, LIMITED
+  else
+    ok, why = CanInvite()
+  end
+  if not ok then
+    Messages.Debug("nicht eingeladen (" .. why .. "):", short)
+    ns.Requests:Add(sender, msg, d)
+    return
+  end
   Invite(sender, short, d, s)
 end
 
@@ -128,10 +167,14 @@ function Inviter:InviteRequest(sender)
   end
   local ok, why = CanInvite()
   if not ok then
-    Messages.Print(short .. " nicht eingeladen (" .. why .. ")")
+    Messages.Print(short .. " nicht eingeladen (" .. why .. ")"
+      .. (why == CONVERTING and ": bitte noch einmal klicken." or ""))
     return why
   end
-  Invite(sender, short, nil, s)
+  -- a destination switched off since the request is asked for again
+  local d = ns.Requests:Dest(sender)
+  if d and not Availability:IsActive(d) then d = nil end
+  Invite(sender, short, d, s, true)
   return "invited"
 end
 

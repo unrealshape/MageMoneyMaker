@@ -25,13 +25,20 @@ local function Changed()
   if Requests.onChange then Requests.onChange() end
 end
 
-function Requests:Add(sender, msg)
+-- the destination lets a later click greet with the price instead of asking for the city
+function Requests:Add(sender, msg, d)
   local short = Ambiguate(sender, "none")
   if UnitInParty(short) or UnitInRaid(short) then return end
   Remove(sender)
-  table.insert(list, 1, { sender = sender, name = short, text = msg, at = GetTime() })
+  table.insert(list, 1, { sender = sender, name = short, text = msg, at = GetTime(), dest = d })
   list[self.MAX + 1] = nil
   Changed()
+end
+
+function Requests:Dest(sender)
+  for i = 1, #list do
+    if list[i].sender == sender then return list[i].dest end
+  end
 end
 
 -- never calls onChange: views read the list while refreshing
