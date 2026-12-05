@@ -8,7 +8,7 @@ local destinations, keywords = ns.Destinations.list, ns.Keywords
 
 -- prebuilt so the chat handler allocates nothing
 local intentList, junkList, strong, weak = {}, {}, {}, {}
-local inviteList, requestList, buyList, placeList = {}, {}, {}, {}
+local inviteList, requestList, buyList, placeList, refusalList = {}, {}, {}, {}, {}
 
 local function padded(...)
   local list = {}
@@ -48,6 +48,17 @@ function Matcher:Rebuild(extraIntent, extraJunk)
       if not isRequest[lower(w)] then buyList[#buyList + 1] = " " .. lower(w) .. " " end
     end
   end
+  refusalList = {}
+  for _, group in ipairs(keywords.refusal) do
+    for _, prefix in ipairs(group.prefix) do
+      for _, link in ipairs(group.link) do
+        local head = link == "" and prefix or (prefix .. " " .. link)
+        for _, noun in ipairs(group.noun) do
+          refusalList[#refusalList + 1] = " " .. head .. " " .. noun .. " "
+        end
+      end
+    end
+  end
   placeList = {}
   for _, d in ipairs(destinations) do
     strong[d.key] = padded(keywords.dest[d.key].strong)
@@ -68,6 +79,10 @@ function Matcher:Invite(text)
   return hasAny(text, inviteList)
 end
 
+function Matcher:Refusal(text)
+  return hasAny(text, refusalList)
+end
+
 function Matcher:Request(text)
   return hasAny(text, requestList) and hasAny(text, buyList)
 end
@@ -85,6 +100,22 @@ function Matcher:Destination(text, available)
     end
   end
   return weakHit
+end
+
+-- for updating a known destination: a weak word inside a sentence is just a word
+function Matcher:ClearDestination(text, available)
+  for _, d in ipairs(destinations) do
+    if available[d.key] and hasAny(text, strong[d.key]) then return d end
+  end
+  -- Normalize pads and keeps spaces left by punctuation, so trim before comparing
+  local core = " " .. text:match("^%s*(.-)%s*$") .. " "
+  for _, d in ipairs(destinations) do
+    if available[d.key] then
+      for _, w in ipairs(weak[d.key]) do
+        if core == w then return d end
+      end
+    end
+  end
 end
 
 function Matcher:Service(text, available)

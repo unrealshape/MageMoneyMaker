@@ -52,11 +52,15 @@ end
 local function Invite(sender, short, d, s)
   recent[sender] = GetTime()
   InviteFn(sender)
-  Buyers:Remember(sender, d)
+  local known = Buyers:Remember(sender, d)
   ns.Requests:Dismiss(sender)
-  Messages.Print(short .. " -> " .. Buyers.DestLabel(d) .. " eingeladen")
+  Messages.Print(short .. " -> " .. Buyers.DestLabel(known) .. " eingeladen")
   if s.whisperPrice then
-    if d then Messages:Greet(sender, d) else Messages:AskCity(sender) end
+    if not known then
+      Messages:AskCity(sender)
+    elseif d or Availability:IsActive(known) then
+      Messages:Greet(sender, known)
+    end
   end
 end
 
@@ -79,6 +83,10 @@ function Inviter:OnChat(event, msg, sender)
 
   local junk = Matcher:Junk(text)
   if junk then Messages.Debug("ignoriert (Junk '" .. junk .. "'):", msg) return end
+  if event == "CHAT_MSG_WHISPER" and Matcher:Refusal(text) then
+    Messages.Debug("ignoriert (Dank/Absage):", msg)
+    return
+  end
 
   if not (event == "CHAT_MSG_WHISPER" and s.whisperLoose) and not Matcher:Intent(text) then
     return

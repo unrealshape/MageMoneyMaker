@@ -336,3 +336,112 @@ test("paused: nothing automatic, bookkeeping continues", function()
   w:slash("on")
   eq(R():Count(), 0)
 end)
+
+local function foreignAdvert(german)
+  local w = Wow.boot()
+  w:db().settings.german = german
+  local ad = MageMoneyMaker.Messages:BuildAd()
+  has(ad, "'inv'")
+  channel(w, ad, "Seller")
+  w:chat("CHAT_MSG_YELL", ad, "Yeller")
+  w:chat("CHAT_MSG_SAY", ad, "Sayer")
+  whisper(w, ad, "Whisperer")
+  eq(w.invites, {})
+  eq(R():Count(), 0)
+end
+
+test("the own english advert of another seller is ignored", function() foreignAdvert(false) end)
+test("the own german advert of another seller is ignored", function() foreignAdvert(true) end)
+
+test("foreign german adverts are junk", function()
+  local w = Wow.boot()
+  channel(w, "VK Wasser // Flüstere 'inv'", "A")
+  channel(w, "Portal nach Orgrimmar, flüstert mich an für inv", "B")
+  channel(w, "mage port org, flüster inv", "C")
+  eq(w.invites, {})
+end)
+
+test("german buy requests still match", function()
+  local w = Wow.boot()
+  local msgs = { "suche port nach org", "brauche Portal Orgrimmar bitte", "Suche Wasser", "brauche einen Magier für org pls" }
+  for i, msg in ipairs(msgs) do channel(w, msg, "P" .. i) end
+  eq(w.invites, { "P1", "P2", "P3", "P4" })
+end)
+
+test("weak words inside a sentence do not change a learned destination", function()
+  local w = Wow.boot({ faction = "Alliance", known = { 10059, 11416 } })
+  whisper(w, "inv sw")
+  for _, msg in ipairs({ "ok if you can", "ei where are you" }) do
+    whisper(w, msg)
+    eq(B():Label("Buyer"), "Sturmwind", msg)
+  end
+  whisper(w, "ironforge if you can")
+  eq(B():Label("Buyer"), "Eisenschmiede")
+
+  w = Wow.boot()
+  whisper(w, "inv uc")
+  whisper(w, "og nice")
+  eq(B():Label("Buyer"), "Unterstadt")
+end)
+
+test("a weak word alone is learned", function()
+  local w = Wow.boot()
+  whisper(w, "inv uc")
+  whisper(w, "OG!")
+  eq(B():Label("Buyer"), "Orgrimmar")
+end)
+
+test("whispered thanks and refusals never invite", function()
+  local w = Wow.boot()
+  local msgs = {
+    "thanks for the inv", "ty for invite", "thx for the invite to org", "thank you for inviting me",
+    "dont invite me", "don't invite me", "do not invite", "no inv pls", "no invite", "stop inviting me",
+    "no need to invite", "danke für die einladung nach org", "danke fürs inv", "thx für den invite",
+    "kein inv", "keine einladung nach org", "bitte nicht inviten", "nicht einladen, org",
+  }
+  for i, msg in ipairs(msgs) do
+    whisper(w, msg, "P" .. i)
+    eq(w.invites, {}, msg)
+  end
+  eq(#w.sent, 0)
+end)
+
+test("polite and unrelated wording still invites", function()
+  local w = Wow.boot()
+  local msgs = { "inv pls, thanks", "ty, inv", "danke, inv bitte", "no problem, inv me", "waiting for inv", "looking for invite" }
+  for i, msg in ipairs(msgs) do
+    whisper(w, msg, "P" .. i)
+    eq(#w.invites, i, msg)
+  end
+end)
+
+test("a repeated inv keeps the destination and does not ask again", function()
+  local w = Wow.boot()
+  whisper(w, "inv org")
+  w:advance(61)
+  whisper(w, "inv")
+  eq(#w.invites, 2)
+  eq(B():Label("Buyer"), "Orgrimmar")
+  eq(w.sent[2], { GREETING, "WHISPER", nil, "Buyer" })
+  has(lineWith(w, "eingeladen"), "Buyer -> Orgrimmar eingeladen")
+end)
+
+test("a request invite keeps a known destination", function()
+  local w = Wow.boot()
+  whisper(w, "inv")
+  whisper(w, "org")
+  eq(MageMoneyMaker.Inviter:InviteRequest("Buyer"), "invited")
+  eq(B():Label("Buyer"), "Orgrimmar")
+  eq(w.sent[2], { GREETING, "WHISPER", nil, "Buyer" })
+end)
+
+test("a known but switched off destination is neither asked nor offered", function()
+  local w = Wow.boot()
+  whisper(w, "inv org")
+  w:db().settings.dest.ORG = false
+  w:advance(61)
+  whisper(w, "inv")
+  eq(#w.invites, 2)
+  eq(B():Label("Buyer"), "Orgrimmar")
+  eq(#w.sent, 1)
+end)
