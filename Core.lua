@@ -230,7 +230,11 @@ local SendChat = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
 function FP:PriceText(raw)
   raw = (raw or ""):match("^%s*(.-)%s*$")
   if raw == "" then return nil end
-  if raw:match("^%d+[,.]?%d*$") then return (raw:gsub(",", ".")) .. "g" end
+  if raw:match("^%d+$") then return raw .. "g" end
+  local gold, fraction = raw:match("^(%d+)[,.](%d+)$")
+  if gold then return gold .. "." .. fraction .. "g" end
+  local whole = raw:match("^(%d+)[,.]$")
+  if whole then return whole .. "g" end
   return raw
 end
 
