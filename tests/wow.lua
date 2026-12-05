@@ -11,7 +11,7 @@ local STUBS = {
   "GetNumGroupMembers", "UnitIsGroupLeader", "UnitIsGroupAssistant", "UnitInParty",
   "UnitInRaid", "Ambiguate", "GetChannelName", "issecretvalue", "hooksecurefunc",
   "BuyMerchantItem", "GetMerchantItemID", "GetTargetTradeMoney", "PlaySound", "SOUNDKIT",
-  "ERR_TRADE_COMPLETE", "ERR_TRADE_CANCELLED", "SlashCmdList", "SLASH_MAGEMONEYMAKER1",
+  "ERR_TRADE_COMPLETE", "ERR_TRADE_CANCELLED", "UNKNOWNOBJECT", "SlashCmdList", "SLASH_MAGEMONEYMAKER1",
   "SLASH_MAGEMONEYMAKER2", "MageMoneyMakerDB", "MageMoneyMaker", "C_Timer",
   "C_PartyInfo", "C_ChatInfo", "C_SpellBook", "C_Item", "C_MerchantFrame", "C_AddOns",
   "C_CurrencyInfo", "C_Spell", "GetCursorPosition",
@@ -479,6 +479,7 @@ local function install(w, opts)
   SOUNDKIT = { READY_CHECK = 8960 }
   ERR_TRADE_COMPLETE = "Trade complete."
   ERR_TRADE_CANCELLED = "Trade cancelled."
+  UNKNOWNOBJECT = "Unknown"
   SlashCmdList = {}
   C_Timer = {
     After = function() w.timers = w.timers + 1 end,

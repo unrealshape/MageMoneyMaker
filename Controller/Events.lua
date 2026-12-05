@@ -79,6 +79,12 @@ function handlers.PARTY_LEADER_CHANGED()
   Events:Changed()
 end
 
+-- fires for every visible unit; only group members are listed
+function handlers.UNIT_NAME_UPDATE(unit)
+  if IsSecret(unit) or not unit then return end
+  if unit:match("^party%d+$") or unit:match("^raid%d+$") then Events:Changed() end
+end
+
 local frame = CreateFrame("Frame")
 
 frame:SetScript("OnEvent", function(_, event, ...)

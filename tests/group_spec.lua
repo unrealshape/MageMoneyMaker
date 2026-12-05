@@ -113,3 +113,24 @@ test("leaving the group disarms kick all", function()
   eq(G():Leave(), true)
   eq(G():IsArmed(), false)
 end)
+
+test("members without loaded names are not kickable", function()
+  local w = Wow.boot({ members = { "Bob", "Unknown" } })
+  w.state.hardware = true
+  local m = G():Members()
+  eq({ m[2].secret, m[2].display, m[2].name }, { false, "Unbekannt", nil })
+  eq(G():KickAll(), 1); eq(w.kicks, { "Bob" })
+end)
+
+test("name updates of group units refresh the views", function()
+  local w = Wow.boot({ members = { "Bob" } })
+  local n = 0
+  MageMoneyMaker.Events.onChange = function() n = n + 1 end
+  w:fire("UNIT_NAME_UPDATE", "party1")
+  w:fire("UNIT_NAME_UPDATE", "raid12")
+  eq(n, 2)
+  for _, unit in ipairs({ "player", "target", "nameplate3", "partypet1", "raidpet2", w:secret("party1") }) do
+    w:fire("UNIT_NAME_UPDATE", unit)
+  end
+  eq(n, 2)
+end)

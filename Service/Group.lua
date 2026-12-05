@@ -20,8 +20,8 @@ local function Member(unit)
   if IsSecret(n) or IsSecret(realm) then
     return { display = "Unbekannt", secret = true }
   end
-  -- the roster can be ahead of the unit data
-  if not n then return { display = "Unbekannt", secret = false } end
+  -- the roster can be ahead of the unit data; the client then reports a localised placeholder
+  if not n or n == UNKNOWNOBJECT then return { display = "Unbekannt", secret = false } end
   local name = (realm and realm ~= "") and (n .. "-" .. realm) or n
   return { name = name, display = n, secret = false }
 end
