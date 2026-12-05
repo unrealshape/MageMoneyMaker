@@ -6,39 +6,7 @@ _G.MageMoneyMaker = FP
 local find, lower, gsub, format = string.find, string.lower, string.gsub, string.format
 local GetTime, GetMoney = GetTime, GetMoney
 
--- weak keywords are ambiguous: they count only when no strong keyword matched
-FP.DEST = {
-  { key = "SW",   faction = "Alliance", name = "Sturmwind", en = "Stormwind",     portal = 10059, teleport = 3561,
-    strong = { "sw", "stormwind", "sturmwind", "storm", "stw" }, weak = {} },
-  { key = "IF",   faction = "Alliance", name = "Eisenschmiede", en = "Ironforge", portal = 11416, teleport = 3562,
-    strong = { "ironforge", "eisenschmiede", "ifo", "iforge" }, weak = { "if", "ei" } },
-  { key = "DARN", faction = "Alliance", name = "Darnassus", en = "Darnassus",     portal = 11419, teleport = 3565,
-    strong = { "darn", "darna", "darnassus", "darnasus", "darnas" }, weak = {} },
-  { key = "ORG",  faction = "Horde",    name = "Orgrimmar", en = "Orgrimmar",     portal = 11417, teleport = 3567,
-    strong = { "org", "orgri", "orgrimmar", "orgrimar", "orgr" }, weak = { "og" } },
-  { key = "UC",   faction = "Horde",    name = "Unterstadt", en = "Undercity",    portal = 11418, teleport = 3563,
-    strong = { "uc", "undercity", "unterstadt" }, weak = {} },
-  { key = "TB",   faction = "Horde",    name = "Donnerfels", en = "Thunder Bluff",    portal = 11420, teleport = 3566,
-    strong = { "tb", "thunderbluff", "thunder bluff", "donnerfels", "bluff" }, weak = {} },
-  -- water works for both factions and counts as learned with any rank
-  { key = "WATER", service = true, name = "Wasser (Verkauf)", en = "Water",
-    spells = { 5504, 5505, 5506, 6127, 10138, 10139, 10140 },
-    strong = { "water", "waters", "wasser", "drink", "drinks", "h2o", "watter", "wata", "wtr" }, weak = {} },
-}
-
-FP.RUNES = { [17032] = "Rune der Portale", [17031] = "Rune der Teleportation" }
-
-local INTENT = {
-  "wtb", "lf", "lfp", "need", "needs", "ned", "port", "ports", "portal", "portals", "prt",
-  "mage", "mages", "inv", "invite", "buy", "buying", "any", "anyone", "looking",
-  "suche", "brauche", "pls", "plz",
-}
-
-local JUNK = {
-  "wts", "selling", "sell", "verkaufe", "offering", "whisper", "pst", "w me",
-  "guild", "gilde", "recruit", "recruiting", "tank", "healer", "heal", "dps",
-  "lfm", "lfg", "all cities", "alle städte", "tips", "trinkgeld", "boost",
-}
+FP.DEST = ns.Destinations.list
 
 local DEFAULTS = {
   enabled    = true,
@@ -168,14 +136,15 @@ local function pad(w) return " " .. lower(w) .. " " end
 
 function FP:BuildLists()
   wipe(intentList); wipe(junkList)
-  for _, w in ipairs(INTENT) do intentList[#intentList + 1] = pad(w) end
+  for _, w in ipairs(ns.Keywords.intent) do intentList[#intentList + 1] = pad(w) end
   for _, w in ipairs(MageMoneyMakerDB.settings.extraIntent) do intentList[#intentList + 1] = pad(w) end
-  for _, w in ipairs(JUNK) do junkList[#junkList + 1] = pad(w) end
+  for _, w in ipairs(ns.Keywords.junk) do junkList[#junkList + 1] = pad(w) end
   for _, w in ipairs(MageMoneyMakerDB.settings.extraJunk) do junkList[#junkList + 1] = pad(w) end
   for _, d in ipairs(self.DEST) do
     d.pStrong, d.pWeak = {}, {}
-    for _, w in ipairs(d.strong) do d.pStrong[#d.pStrong + 1] = pad(w) end
-    for _, w in ipairs(d.weak) do d.pWeak[#d.pWeak + 1] = pad(w) end
+    local words = ns.Keywords.dest[d.key]
+    for _, w in ipairs(words.strong) do d.pStrong[#d.pStrong + 1] = pad(w) end
+    for _, w in ipairs(words.weak) do d.pWeak[#d.pWeak + 1] = pad(w) end
   end
 end
 
@@ -417,7 +386,8 @@ end
 
 local function OnBuyMerchantItem(index, qty)
   local id = GetMerchantItemID and GetMerchantItemID(index)
-  if not id or not FP.RUNES[id] then return end
+  local runes = ns.Destinations.runes
+  if id ~= runes.portal and id ~= runes.teleport then return end
   local price, stack = MerchantPrice(index)
   qty = qty or 1
   local cost

@@ -5,5 +5,7 @@
 ## Version: 1.5.0
 ## SavedVariables: MageMoneyMakerDB
 
+Data\Destinations.lua
+Data\Keywords.lua
 Core.lua
 UI.lua
