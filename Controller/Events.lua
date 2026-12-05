@@ -39,16 +39,24 @@ function handlers.ADDON_LOADED(name)
   ns.Matcher:Rebuild(ns.Settings.db.extraIntent, ns.Settings.db.extraJunk)
 end
 
+-- SPELLS_CHANGED can fire before login while the spellbook is still empty; a scan then
+-- would record every spell as unknown and the next one would announce all of them as new
+local loggedIn = false
+
 function handlers.PLAYER_LOGIN()
+  -- set first so that a failing start below cannot leave later spell changes ignored
+  loggedIn = true
   Inviter:Start()
   Merchant:Start()
-  RefreshAvailability()
+  -- the result is dropped on purpose: what is known now is the baseline, not news
+  Availability:Refresh()
   if Events.onLogin then Events.onLogin() end
   Print("geladen. |cffffff00/mmm|r öffnet das Fenster. Scanner ist "
     .. (ns.Settings.db.enabled and "|cff00ff00AN|r" or "|cffff0000AUS|r") .. ".")
 end
 
 function handlers.SPELLS_CHANGED()
+  if not loggedIn then return end
   RefreshAvailability()
   Events:Changed()
 end

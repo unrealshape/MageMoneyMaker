@@ -74,3 +74,54 @@ test("a manually disabled service stays off when its spell is learned", function
   ok(printedContains(w, "Neu gelernt: Donnerfels"), "learned message")
   ok(printedContains(w, "bleibt aus"), "stays off hint")
 end)
+
+test("a spell scan before login does not turn the login scan into a report", function()
+  local w = Wow.boot({ login = false, known = {} })
+  -- the client can fire SPELLS_CHANGED while the spellbook is still empty
+  w:fire("SPELLS_CHANGED")
+  w.state.known[11417], w.state.known[11418], w.state.known[10140] = true, true, true
+  w:fire("PLAYER_LOGIN")
+  ok(not printedContains(w, "Neu gelernt"), "the login scan announced spells that were known already")
+  request(w, "wtb port org")
+  eq(w.invites, { "Buyer" })
+
+  w:learn(11420)
+  w:fire("SPELLS_CHANGED")
+  local learned = {}
+  for _, line in ipairs(w.printed) do
+    local name = line:match("Neu gelernt: (%a+)")
+    if name then learned[#learned + 1] = name end
+  end
+  eq(learned, { "Donnerfels" })
+end)
+
+test("a spell change before login is ignored", function()
+  local w = Wow.boot({ login = false })
+  local changes = 0
+  MageMoneyMaker.Events.onChange = function() changes = changes + 1 end
+  w:fire("SPELLS_CHANGED")
+  eq(changes, 0)
+  eq(MageMoneyMaker.Availability.known.ORG, nil)
+  eq(w.printed, {})
+  w:fire("PLAYER_LOGIN")
+  eq(MageMoneyMaker.Availability.known.ORG, true)
+  w:fire("SPELLS_CHANGED")
+  eq(changes, 1)
+end)
+
+test("the login scan sets the baseline even if an earlier scan saw nothing", function()
+  local w = Wow.boot({ login = false, known = {} })
+  MageMoneyMaker.Availability:Refresh()
+  w.state.known[11417] = true
+  w:fire("PLAYER_LOGIN")
+  ok(not printedContains(w, "Neu gelernt"), "the login scan announced a spell")
+  eq(MageMoneyMaker.Availability.known.ORG, true)
+end)
+
+test("a failing login start does not leave later spell changes ignored", function()
+  local w = Wow.boot({ login = false })
+  MageMoneyMaker.Inviter.Start = function() error("start failed") end
+  ok(not pcall(w.fire, w, "PLAYER_LOGIN"), "the login start should have failed")
+  w:fire("SPELLS_CHANGED")
+  eq(MageMoneyMaker.Availability.known.ORG, true)
+end)
