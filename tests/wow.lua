@@ -18,6 +18,7 @@ local STUBS = {
   "InviteUnit", "UninviteUnit", "LeaveParty", "UnitIsUnit", "SendChatMessage", "IsPlayerSpell", "IsSpellKnown", "GetItemCount",
   "GetMerchantItemInfo", "GetAddOnMetadata", "GetCoinTextureString",
   "geterrorhandler", "UnitClass", "ERR_ALREADY_IN_GROUP_S", "ERR_DECLINE_GROUP_S", "ERR_BAD_PLAYER_NAME_S",
+  "InCombatLockdown", "UnitPosition", "C_Map", "SetRaidTarget", "GetRaidTargetIndex",
 }
 
 function Wow.tocFiles(root)
@@ -42,7 +43,7 @@ end
 local REGION = "SetPoint GetPoint SetWidth SetHeight SetSize GetWidth Show Hide IsShown SetShown "
   .. "SetScale GetScale GetLeft GetTop GetHeight ClearAllPoints GetEffectiveScale"
 local FRAME = "SetScript CreateTexture CreateFontString EnableMouse RegisterEvent RegisterUnitEvent "
-  .. "SetFrameStrata GetFrameStrata SetClampedToScreen SetMovable RegisterForDrag StartMoving StopMovingOrSizing"
+  .. "SetFrameStrata GetFrameStrata SetFrameLevel GetFrameLevel SetClampedToScreen SetMovable RegisterForDrag StartMoving StopMovingOrSizing"
 local BACKDROP = "SetBackdrop SetBackdropColor SetBackdropBorderColor"
 
 local ALLOWED = {
@@ -59,11 +60,13 @@ local ALLOWED = {
 }
 
 local methods = {}
+-- defined below; declared here because SetPoint uses it
+local checkSecure
 
 local function nothing() end
 for _, name in ipairs({
   "EnableMouse", "SetClampedToScreen", "SetMovable", "RegisterForDrag",
-  "StartMoving", "StopMovingOrSizing", "RegisterForClicks", "SetBackdrop", "SetBackdropColor",
+  "StartMoving", "StopMovingOrSizing", "SetBackdrop", "SetBackdropColor",
   "SetBackdropBorderColor", "SetAutoFocus", "SetMaxLetters", "SetFont",
   "SetTextInsets", "SetJustifyH", "SetSpacing", "SetTexture", "SetVertexColor", "SetTexCoord",
   "SetDesaturated", "SetAlpha", "SetWordWrap", "SetOrientation", "SetMinMaxValues", "SetValueStep",
@@ -103,6 +106,7 @@ local function checkPoint(point, relativePoint, x, y)
 end
 
 function methods.SetPoint(self, point, a, b, c, d)
+  checkSecure(self)
   local relativeTo, relativePoint, x, y
   if type(a) == "number" then
     relativePoint, x, y = point, a, b
@@ -129,7 +133,13 @@ function methods.GetPoint(self)
 end
 
 function methods.SetFrameStrata(self, strata) self._strata = strata end
-function methods.GetFrameStrata(self) return self._strata end
+function methods.GetFrameStrata(self)
+  if self._strata then return self._strata end
+  return self._parent and self._parent.GetFrameStrata and self._parent:GetFrameStrata() or "MEDIUM"
+end
+function methods.SetFrameLevel(self, level) self._level = level end
+function methods.GetFrameLevel(self) return self._level or (self._parent and self._parent.GetFrameLevel and self._parent:GetFrameLevel() + 1) or 1 end
+function methods.RegisterForClicks(self, ...) self._clicks = { ... } end
 
 function methods.SetWidth(self, width) self._width = width end
 function methods.SetHeight(self, height) self._height = height end
@@ -142,15 +152,31 @@ function methods.GetScale(self) return self._scale or 1 end
 function methods.GetEffectiveScale() return 1 end
 function methods.GetLeft(self) return self._left or 100 end
 function methods.GetTop(self) return self._top or 600 end
-function methods.ClearAllPoints(self) self._points = {} end
+-- the client refuses changes to a secure frame during combat lockdown
+function checkSecure(self)
+  if self._secure then assert(not self._w.state.combat, "secure frame changed in combat") end
+end
+
+function methods.ClearAllPoints(self)
+  checkSecure(self)
+  self._points = {}
+end
+
+function methods.SetAttribute(self, k, v)
+  checkSecure(self)
+  self._attrs[k] = v
+end
+function methods.GetAttribute(self, k) return self._attrs[k] end
 
 function methods.Show(self)
+  checkSecure(self)
   if self._shown then return end
   self._shown = true
   if self._scripts.OnShow then self._scripts.OnShow(self) end
 end
 
 function methods.Hide(self)
+  checkSecure(self)
   local was = self._shown
   self._shown = false
   if was and self._scripts.OnHide then self._scripts.OnHide(self) end
@@ -205,9 +231,16 @@ newWidget = function(w, kind, parent, template)
     for name in pairs(allowed) do extended[name] = true end
     allowed = extended
   end
+  local secure = template == "SecureActionButtonTemplate"
+  if secure then
+    local extended = set("SetAttribute GetAttribute")
+    for name in pairs(allowed) do extended[name] = true end
+    allowed = extended
+  end
   return setmetatable({
     _w = w, _kind = kind, _parent = parent, _allowed = allowed,
     _shown = true, _scripts = {}, _events = {}, _points = {},
+    _secure = secure or nil, _attrs = secure and {} or nil,
   }, widgetMeta)
 end
 
@@ -280,6 +313,27 @@ function Instance:leave(name)
     if members[i] == name then table.remove(members, i) end
   end
   self:fire("GROUP_ROSTER_UPDATE")
+end
+
+-- moves the player in world coordinates (yards); map stays unless given
+function Instance:moveTo(x, y, map)
+  self.state.pos.x, self.state.pos.y = x, y
+  self.state.pos.map = map or self.state.pos.map
+end
+
+-- the disable event still allows secure changes; the enable event comes after lockdown ends
+function Instance:combat(on)
+  if on then
+    self:fire("PLAYER_REGEN_DISABLED")
+    self.state.combat = true
+  else
+    self.state.combat = false
+    self:fire("PLAYER_REGEN_ENABLED")
+  end
+end
+
+function Instance:cast(spellID)
+  self:fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", spellID)
 end
 
 function Instance:learn(spellID)
@@ -552,6 +606,36 @@ local function install(w, opts)
   ERR_DECLINE_GROUP_S = "%s declines your group invitation."
   ERR_BAD_PLAYER_NAME_S = "Cannot find player '%s'."
   UnitClass = function() return opts.class, opts.class end
+  InCombatLockdown = function() return state.combat end
+  if opts.position == "unit" then
+    UnitPosition = function(unit)
+      if unit ~= "player" then return nil end
+      return state.pos.y, state.pos.x, 0, state.pos.map
+    end
+  elseif opts.position == "map" then
+    C_Map = {
+      GetBestMapForUnit = function() return 1415 end,
+      GetPlayerMapPosition = function() return { GetXY = function() return 0.5, 0.5 end } end,
+      GetWorldPosFromMapPos = function()
+        return state.pos.map, { GetXY = function() return state.pos.x, state.pos.y end }
+      end,
+    }
+  else
+    assert(opts.position == "none", "unknown position mode")
+  end
+  if opts.raidMarks ~= false then
+    SetRaidTarget = function(unit, icon)
+      if opts.markFails then error("blocked") end
+      w.markCalls[#w.markCalls + 1] = { unit, icon }
+      -- Classic toggles an icon off when it is set twice on the same unit
+      if icon == 0 or w.marks[unit] == icon then
+        w.marks[unit] = nil
+      else
+        w.marks[unit] = icon
+      end
+    end
+    GetRaidTargetIndex = function(unit) return w.marks[unit] end
+  end
   geterrorhandler = function()
     return function(message) w.errors[#w.errors + 1] = message end
   end
@@ -670,6 +754,7 @@ local DEFAULT_OPTS = {
   faction = "Horde", player = "Mage", realm = "Home", known = { 11417, 11418, 10140 },
   members = {}, money = 1000000, api = "modern", login = true, time = 1000,
   date = "2026-12-05", channels = { Trade = 2 }, version = "1.9.1", class = "MAGE",
+  position = "unit", raidMarks = true,
 }
 
 local function copy(value)
@@ -692,10 +777,11 @@ function Wow.boot(options)
       cursor = { x = 0, y = 0 },
       merchant = { items = {}, fail = false },
       channels = copy(opts.channels), items = {}, hardware = false, whisperError = nil,
+      combat = false, pos = { x = 0, y = 0, map = 1 },
     },
     invites = {}, kicks = {}, kickArgs = {}, leaves = 0, sent = {}, blocked = {}, printed = {}, sounds = {},
     raidConversions = 0, timers = 0, errors = {}, failEvents = opts.failEvents or {},
-    frames = {}, named = {}, fontStrings = {}, tickers = {},
+    frames = {}, named = {}, fontStrings = {}, tickers = {}, marks = {}, markCalls = {},
     secrets = setmetatable({}, { __mode = "k" }),
   }, Instance)
   for _, spellID in ipairs(opts.known) do w.state.known[spellID] = true end

@@ -65,6 +65,14 @@ function Buyers:Open(name)
   return entry.sender, entry.dest or nil, entry.msg
 end
 
+-- read-only: the destination a buyer asked for, also after joining; nil when unknown
+function Buyers:Dest(name)
+  if not name or IsSecret(name) then return nil end
+  local key = Find(name)
+  local entry = key and entries[key]
+  return entry and entry.dest or nil
+end
+
 -- a refused invite never reached the buyer, so answers must not count as answers to it;
 -- returns the destination known so far
 function Buyers:Forget(sender)

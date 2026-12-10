@@ -289,3 +289,25 @@ test("a trade is traced in debug output", function()
   system(w, ERR_TRADE_CANCELLED)
   assert(#w.printed >= 5, "open, latched, completed, open, cancelled expected")
 end)
+
+test("a paid trade records the payment once although the end is reported twice", function()
+  local w = Wow.boot({ members = { "Alice" } })
+  open(w, 10000)
+  complete(w)
+  system(w, ERR_TRADE_COMPLETE)
+  eq(MageMoneyMaker.Payments:Amount("Alice"), 10000)
+end)
+
+test("a payment from an unreadable partner is booked and reported", function()
+  local w = Wow.boot()
+  w.state.trade = { money = 10000 }
+  w:fire("TRADE_SHOW")
+  w:fire("TRADE_MONEY_CHANGED")
+  complete(w)
+  eq(w:session().income, 10000)
+  local found = false
+  for _, line in ipairs(w.printed) do
+    if line:find("Zahlung erhalten, Handelspartner unbekannt – bitte prüfen", 1, true) then found = true end
+  end
+  eq(found, true)
+end)

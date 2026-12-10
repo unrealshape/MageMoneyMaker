@@ -43,6 +43,8 @@ local CAPABILITIES = {
   { label = "Händler-ID", names = { "GetMerchantItemID" } },
   { label = "Itemzahl", names = { "C_Item.GetItemCount", "GetItemCount" } },
   { label = "Zauber", names = ns.Availability.SPELL_FUNCTIONS, chain = true },
+  { label = "Raid-Markierung", names = ns.RaidMarks.FUNCTIONS, chain = true,
+    refused = function() return ns.RaidMarks:Blocked() end },
 }
 
 -- the same names as Messages tries when it posts the advert
@@ -58,6 +60,7 @@ local function Lookup(name)
 end
 
 local function Resolved(capability)
+  if capability.refused and capability.refused() then return "abgelehnt" end
   local found = {}
   for _, name in ipairs(capability.names) do
     if type(Lookup(name)) == "function" then
@@ -111,6 +114,7 @@ function Commands:SelfCheck()
   Add("issecretvalue", type(issecretvalue) == "function" and "vorhanden" or "nicht vorhanden")
   Add("ERR_TRADE_COMPLETE", type(ERR_TRADE_COMPLETE) == "string" and "vorhanden" or MISSING)
   Add("Handelschannel", TradeChannel() or "keiner")
+  Add("Positionsquelle", ns.PortalLock:Source())
   for _, d in ipairs(ns.Destinations.list) do
     Add(d.name, SpellStates(d))
   end

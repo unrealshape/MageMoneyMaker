@@ -106,6 +106,7 @@ end
 function Messages:PostAd()
   if self.notMage then self.Print("Kein Magier: Werbung wird nicht gepostet.") return end
   if not ns.Settings.db.enabled then self.Print("Pausiert: Werbung wird nicht gepostet.") return end
+  if ns.PortalLock:IsLocked() then self.Print("Portal in der Nähe: Werbung gesperrt.") return end
   local msg = self:BuildAd()
   if not msg then self.Print("Kein Service aktiv: nichts zu posten.") return end
   msg = Clip(msg)

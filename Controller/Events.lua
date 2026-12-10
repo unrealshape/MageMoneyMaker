@@ -25,6 +25,12 @@ end
 
 ns.Buyers.onChange = function() Events:Changed() end
 ns.Requests.onChange = function() Events:Changed() end
+ns.Payments.onChange = function()
+  ns.RaidMarks:Sync()
+  Events:Changed()
+end
+-- the round ends with the lock, not with the cast: the reset syncs the marks and refreshes the views
+ns.PortalLock.onEnd = function() ns.Payments:Reset() end
 
 local function RefreshAvailability()
   for _, d in ipairs(Availability:Refresh() or {}) do
@@ -117,7 +123,11 @@ function handlers.PLAYER_MONEY() Merchant:OnMoney() end
 
 function handlers.UNIT_SPELLCAST_SUCCEEDED(unit, _, spellID)
   if IsSecret(unit) or unit ~= "player" or IsSecret(spellID) then return end
-  if Availability:PortalBySpell(spellID) then ns.Stats:Add("portals", 1) end
+  if Availability:PortalBySpell(spellID) then
+    ns.Stats:Add("portals", 1)
+    ns.PortalLock:Start()
+    Events:Changed()
+  end
 end
 
 local function LearnFromGroupChat(msg, sender)
@@ -134,7 +144,10 @@ function handlers.GROUP_ROSTER_UPDATE()
   -- drops pending confirmations if the group is gone
   ns.Group:IsArmed()
   ns.Group:IsLeaveArmed()
+  ns.Group:IsUnpaidArmed()
   ns.Buyers:OnRoster()
+  ns.Payments:OnRoster()
+  ns.RaidMarks:Sync()
   ns.Requests:OnRoster()
   Events:Changed()
 end
@@ -142,6 +155,14 @@ end
 function handlers.PARTY_LEADER_CHANGED()
   -- drops a pending kick-all confirmation if the lead is gone
   ns.Group:IsArmed()
+  ns.Group:IsUnpaidArmed()
+  ns.RaidMarks:Sync()
+  Events:Changed()
+end
+
+-- somebody else may have set, moved or removed an icon; the sync leaves foreign icons alone
+function handlers.RAID_TARGET_UPDATE()
+  ns.RaidMarks:Sync()
   Events:Changed()
 end
 
@@ -160,6 +181,8 @@ local function OnActionRefused(addon, fn)
     Inviter:BlockInvites()
   elseif fn:find("SendChatMessage", 1, true) then
     ns.Messages:BlockWhispers()
+  elseif fn:find("SetRaidTarget", 1, true) then
+    ns.RaidMarks:Block()
   elseif not refusedOnce[fn] then
     refusedOnce[fn] = true
     Print("Der Client hat " .. fn .. " abgelehnt.")
@@ -200,10 +223,13 @@ table.sort(Events.missing)
 C_Timer.NewTicker(300, function()
   Inviter:Purge()
   ns.Buyers:Purge()
+  ns.Payments:Purge()
 end)
 
 -- expired requests have to disappear from open views; comparing counts also catches
 -- entries that a single view already removed by reading the list
 C_Timer.NewTicker(5, function()
-  if ns.Requests:Count() ~= reportedRequests then Events:Changed() end
+  -- the lock is checked on every run, also when the request count changed
+  local lockChanged = ns.PortalLock:Tick()
+  if lockChanged or ns.Requests:Count() ~= reportedRequests then Events:Changed() end
 end)

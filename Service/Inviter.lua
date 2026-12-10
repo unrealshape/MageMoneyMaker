@@ -25,6 +25,7 @@ local LIMITED = "Limit " .. Inviter.MAX_PER_MINUTE .. " pro Minute"
 local PLAYER_LIMITED = "Limit " .. Inviter.MAX_PER_PLAYER .. " in " .. Inviter.PLAYER_WINDOW / 60 .. " Minuten"
 local REFUSED = "Client blockiert"
 local DECLINED = "hat abgelehnt"
+local PORTAL = "Portal in der Nähe"
 
 local recent = {}
 -- Names.Key -> time the buyer declined an invite
@@ -190,6 +191,7 @@ function Inviter:OnChat(event, msg, sender, guid)
   end
   if action == "list" then
     ns.Requests:Add(sender, msg, d)
+    if ns.PortalLock:IsLocked() then ns.PortalLock:Warn() end
     return
   end
   if d then
@@ -213,6 +215,9 @@ function Inviter:OnChat(event, msg, sender, guid)
   local ok, why
   if invitesBlocked then
     ok, why = false, REFUSED
+  elseif ns.PortalLock:IsLocked() then
+    -- a fresh portal is still open next to the mage: new buyers would travel without paying
+    ok, why = false, PORTAL
   elseif hasDeclined then
     ok, why = false, DECLINED
   elseif OverPlayerLimit(key, now) then
@@ -225,6 +230,7 @@ function Inviter:OnChat(event, msg, sender, guid)
   if not ok then
     Messages.Debug("nicht eingeladen (" .. why .. "):", short)
     ns.Requests:Add(sender, msg, d)
+    if why == PORTAL then ns.PortalLock:Warn() end
     return
   end
   Invite(sender, short, d, s, false, msg)

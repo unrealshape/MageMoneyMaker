@@ -223,3 +223,80 @@ test("a client without both functions still lists and counts the group", functio
   eq(G():RequestKickAll(), "denied")
   eq({ #w.kicks, w.leaves }, { 0, 0 })
 end)
+
+test("members carry their unit token", function()
+  local w = Wow.boot({ members = { "Bob", "Cid" } })
+  eq(G():Members()[1].unit, "party1")
+  eq(G():Members()[2].unit, "party2")
+  w.state.group.raid = true
+  local m = G():Members()
+  eq({ #m, m[1].unit, m[2].unit }, { 2, "raid1", "raid2" })
+end)
+
+test("kick unpaid needs two clicks and kicks only non-payers", function()
+  local w = Wow.boot({ members = { "Alice", "Bob" } })
+  MageMoneyMaker.Payments:Record("Alice", 10000)
+  w.state.hardware = true
+  eq(G():RequestKickUnpaid(), "armed")
+  eq(#w.kicks, 0)
+  w:advance(1)
+  eq(G():RequestKickUnpaid(), "kicked")
+  w.state.hardware = false
+  eq(w.kicks, { "Bob" })
+end)
+
+test("kick unpaid recomputes the set on confirm", function()
+  local w = Wow.boot({ members = { "Alice", "Bob" } })
+  w.state.hardware = true
+  eq(G():RequestKickUnpaid(), "armed")
+  MageMoneyMaker.Payments:Record("Bob", 10000)
+  w:advance(1)
+  eq(G():RequestKickUnpaid(), "kicked")
+  w.state.hardware = false
+  eq(w.kicks, { "Alice" })
+end)
+
+test("kick unpaid is denied when everybody paid", function()
+  local w = Wow.boot({ members = { "Alice" } })
+  MageMoneyMaker.Payments:Record("Alice", 10000)
+  eq({ G():CanKickUnpaid() }, { false, "Alle lesbaren Mitglieder haben bezahlt." })
+  eq(G():RequestKickUnpaid(), "denied")
+  eq(#w.kicks, 0)
+end)
+
+test("kick unpaid needs leadership", function()
+  local w = Wow.boot({ members = { "Alice" } })
+  w.state.group.leader = false
+  eq(G():RequestKickUnpaid(), "denied")
+  eq(G():IsUnpaidArmed(), false)
+end)
+
+test("kick unpaid confirmation expires after three seconds", function()
+  local w = Wow.boot({ members = { "Alice" } })
+  eq(G():RequestKickUnpaid(), "armed")
+  eq(G():IsUnpaidArmed(), true)
+  w:advance(3.1)
+  eq(G():IsUnpaidArmed(), false)
+end)
+
+test("kick unpaid on an empty group", function()
+  Wow.boot()
+  eq(G():RequestKickUnpaid(), "empty"); eq(G():IsUnpaidArmed(), false)
+end)
+
+test("kick unpaid is denied without an active scanner", function()
+  local w = Wow.boot({ members = { "Alice" }, db = { settings = { enabled = false } } })
+  eq({ G():CanKickUnpaid() }, { false, "Zahlungsstatus nur für Magier mit aktivem Scanner." })
+  eq(G():RequestKickUnpaid(), "denied")
+  eq(#w.kicks, 0)
+end)
+
+test("kick unpaid includes partial payments", function()
+  local w = Wow.boot({ members = { "Alice", "Bob" } })
+  MageMoneyMaker.Payments:Record("Alice", 5000)
+  MageMoneyMaker.Payments:Record("Bob", 10000)
+  w.state.hardware = true
+  eq(G():KickUnpaid(), 1)
+  w.state.hardware = false
+  eq(w.kicks, { "Alice" })
+end)

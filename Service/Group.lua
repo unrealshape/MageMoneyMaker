@@ -13,7 +13,7 @@ Group.LEAVE_FUNCTIONS = { "C_PartyInfo.LeaveParty", "LeaveParty" }
 
 Group.CONFIRM_SECONDS = 3
 
-local armedAt, leaveArmedAt
+local armedAt, leaveArmedAt, unpaidArmedAt
 
 local function IsSecret(v)
   return issecretvalue and issecretvalue(v) or false
@@ -22,12 +22,12 @@ end
 local function Member(unit)
   local n, surname = UnitName(unit)
   if IsSecret(n) or IsSecret(surname) then
-    return { display = "Unbekannt", secret = true }
+    return { display = "Unbekannt", secret = true, unit = unit }
   end
   -- the roster can be ahead of the unit data; the client then reports a localised placeholder
-  if not n or n == UNKNOWNOBJECT then return { display = "Unbekannt", secret = false } end
+  if not n or n == UNKNOWNOBJECT then return { display = "Unbekannt", secret = false, unit = unit } end
   local name = ns.Names.Full(n, surname)
-  return { name = name, display = name, secret = false }
+  return { name = name, display = name, secret = false, unit = unit }
 end
 
 function Group:Count()
@@ -101,6 +101,44 @@ function Group:RequestKickAll()
   return "armed"
 end
 
+function Group:CanKickUnpaid()
+  local can, why = self:CanKick()
+  if not can then return false, why end
+  if not ns.Payments:Active() then return false, "Zahlungsstatus nur für Magier mit aktivem Scanner." end
+  if #ns.Payments:Unpaid() == 0 then return false, "Alle lesbaren Mitglieder haben bezahlt." end
+  return true
+end
+
+-- the unpaid set is read anew: a member who paid since the first click stays
+function Group:KickUnpaid()
+  local count = 0
+  for _, member in ipairs(ns.Payments:Unpaid()) do
+    if self:Kick(member.name) then count = count + 1 end
+  end
+  return count
+end
+
+function Group:IsUnpaidArmed()
+  if unpaidArmedAt and (GetTime() - unpaidArmedAt > self.CONFIRM_SECONDS or not self:CanKickUnpaid()) then
+    unpaidArmedAt = nil
+  end
+  return unpaidArmedAt ~= nil
+end
+
+-- protected by the client: call only from a click handler
+function Group:RequestKickUnpaid()
+  local armed = self:IsUnpaidArmed()
+  if self:Count() == 0 then return "empty" end
+  if not self:CanKickUnpaid() then return "denied" end
+  if armed then
+    unpaidArmedAt = nil
+    self:KickUnpaid()
+    return "kicked"
+  end
+  unpaidArmedAt = GetTime()
+  return "armed"
+end
+
 function Group:CanLeave()
   if not LeaveFn then return false, "Verlassen ist in diesem Client nicht verfügbar." end
   if not IsInGroup() then return false, "Niemand in der Gruppe" end
@@ -109,7 +147,7 @@ end
 
 function Group:Leave()
   if not self:CanLeave() then return false end
-  armedAt, leaveArmedAt = nil, nil
+  armedAt, leaveArmedAt, unpaidArmedAt = nil, nil, nil
   LeaveFn()
   return true
 end

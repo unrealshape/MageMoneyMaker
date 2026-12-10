@@ -317,3 +317,28 @@ test("the help line mentions the check", function()
   w:slash("bogus")
   has(last(w), "/mmm check")
 end)
+
+test("check reports the position source", function()
+  eq(check(Wow.boot())["Positionsquelle"], "UnitPosition")
+  eq(check(Wow.boot({ position = "map" }))["Positionsquelle"], "C_Map")
+  eq(check(Wow.boot({ position = "none" }))["Positionsquelle"], "keine")
+end)
+
+test("check reports the raid marking functions", function()
+  eq(check(Wow.boot())["Raid-Markierung"], "SetRaidTarget, GetRaidTargetIndex")
+  local w = Wow.boot({ raidMarks = false })
+  local from = #w.printed
+  w:slash("check")
+  local found = false
+  for i = from + 1, #w.printed do
+    if w.printed[i]:find("Raid-Markierung: |cffff0000FEHLT|r", 1, true) then found = true end
+  end
+  ok(found, "Raid-Markierung line with the FEHLT marker")
+end)
+
+test("check shows raid marks as refused once the client blocked them", function()
+  local w = Wow.boot({ members = { "Alice" } })
+  eq(check(w)["Raid-Markierung"], "SetRaidTarget, GetRaidTargetIndex")
+  MageMoneyMaker.RaidMarks:Block()
+  eq(check(w)["Raid-Markierung"], "abgelehnt")
+end)

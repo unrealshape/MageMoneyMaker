@@ -149,7 +149,19 @@ local function StyleStatus(b, on)
   b.text:SetTextColor(unpack(color))
 end
 
+-- while a fresh portal locks the advert, the same button releases the lock
 local function StyleAd(b, on)
+  local locked = ns.PortalLock:IsLocked()
+  b.locked = locked
+  if locked then
+    -- release works also while the scanner is paused
+    b.paused = false
+    b.text:SetText("Freigeben")
+    Flat(b, C.panel, C.red)
+    b.text:SetTextColor(unpack(C.red))
+    return
+  end
+  b.text:SetText(b.label)
   on = on and not ns.Inviter.notMage
   b.paused = not on
   Flat(b, C.panel, on and C.accent or C.border)
@@ -159,16 +171,42 @@ end
 -- the click handler must call PostAd directly: public chat requires a hardware event
 local function AdButton(parent, label)
   local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+  b.label = label
   b.text = Text(b, 12)
   b.text:SetPoint("CENTER")
   b.text:SetText(label)
   b:SetScript("OnClick", function(self)
+    if ns.PortalLock:IsLocked() then
+      ns.PortalLock:Release()
+      self.releasedAt = GetTime()
+      Changed()
+      return
+    end
+    -- the lock ended by itself while the button still offered release: the click counts as an
+    -- advert click, with the paused state read anew (release forced it off)
+    if self.locked then
+      StyleAd(self, ns.Settings.db.enabled)
+      Changed()
+    end
+    -- a double click on release must not post right after it
+    if self.releasedAt and GetTime() - self.releasedAt < 1 then return end
     if self.paused then return end
     ns.Messages:PostAd()
   end)
   b:SetScript("OnEnter", function(self)
     if not self.paused then self:SetBackdropColor(unpack(C.hover)) end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    local locked, distance = ns.PortalLock:IsLocked()
+    if locked then
+      GameTooltip:AddLine("Freigeben", 1, 1, 1)
+      local reason = distance
+        and ("Portal in der Nähe (" .. distance .. " yd): Werbung und automatische Einladungen gesperrt.")
+        or "Portal gewirkt: Werbung und automatische Einladungen gesperrt."
+      GameTooltip:AddLine(reason, 0.7, 0.7, 0.72, true)
+      GameTooltip:AddLine("Klick: Sperre aufheben.", 0.7, 0.7, 0.72, true)
+      GameTooltip:Show()
+      return
+    end
     GameTooltip:AddLine(self.paused and "Werbung" or "Vorschau", 1, 1, 1)
     local line = ns.Inviter.notMage and NOT_MAGE
       or self.paused and "Pausiert: ein Klick auf den Status schaltet wieder ein."

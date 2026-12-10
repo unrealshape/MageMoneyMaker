@@ -441,6 +441,7 @@ function Window.Create()
   frame:SetScript("OnHide", function()
     frame:StopMovingOrSizing()
     Widgets.ClearFocus()
+    groupPanel:ReleaseTargets()
   end)
   SyncSlider(ns.Settings.db.scale)
   Window.Refresh()
@@ -497,6 +498,8 @@ local function RefreshOverview()
     Runes(runes.portal), Runes(runes.teleport)))
 
   groupPanel:Refresh()
+  -- another tab hides the list; its target buttons must not cover that page
+  if page ~= "overview" then groupPanel:ReleaseTargets() end
 end
 
 function Window.Refresh()

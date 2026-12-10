@@ -92,6 +92,11 @@ function Trade:Complete()
   if paid > 0 and not ns.Inviter.notMage then
     ns.Stats:Add("income", paid)
     ns.Stats:Add("trades", 1)
+    if who then
+      ns.Payments:Record(who, paid)
+    else
+      ns.Messages.Print("Zahlung erhalten, Handelspartner unbekannt – bitte prüfen")
+    end
     ns.Messages:Bye(target, who)
   end
 end

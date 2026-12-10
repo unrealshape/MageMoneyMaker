@@ -471,3 +471,102 @@ test("on another class the longer label gets room, a mage keeps the old layout",
   eq(layout({ class = "MAGE" }), { 84, 10, 66, 5 })
   eq(layout({ class = "WARRIOR" }), { 84, 5, 84, 5 })
 end)
+
+test("the group dropdown fits the taller group list", function()
+  local w = Wow.boot()
+  w:click(w:byText("Gruppe 0", bar(w)))
+  eq(dropdown(w):GetHeight(), MageMoneyMaker.GroupPanel.HEIGHT + 16)
+end)
+
+test("the advert button offers release while the portal is near", function()
+  local w = Wow.boot()
+  w:cast(11417)
+  local button = w:byText("Freigeben", bar(w))
+  eq(button.locked, true)
+  eq(button.text._color, MageMoneyMaker.Widgets.C.red)
+  w:click(button)
+  eq(MageMoneyMaker.PortalLock:IsLocked(), false)
+  eq(w:textsOf(button), { "Werbung" })
+  eq(#w.sent, 0)
+end)
+
+test("release works while the scanner is paused", function()
+  local w = Wow.boot()
+  w:slash("off")
+  w:cast(11417)
+  local button = w:byText("Freigeben", bar(w))
+  eq(button.paused, false)
+  w:click(button)
+  eq(MageMoneyMaker.PortalLock:IsLocked(), false)
+  eq(w:textsOf(button), { "Werbung" })
+  eq(button.paused, true)
+  eq(#w.sent, 0)
+end)
+
+test("a double click after release does not post", function()
+  local w = Wow.boot()
+  w:cast(11417)
+  local button = w:byText("Freigeben", bar(w))
+  w:click(button)
+  w:click(w:byText("Werbung", bar(w)))
+  eq(#w.sent, 0)
+  w:advance(1)
+  w:click(w:byText("Werbung", bar(w)))
+  eq(w.sent[1], { AD, "CHANNEL", nil, 2 })
+end)
+
+test("the lock tooltip names the distance", function()
+  local w = Wow.boot()
+  w:cast(11417)
+  w:moveTo(12, 0)
+  w:hover(w:byText("Freigeben", bar(w)))
+  eq(w:tooltip(), {
+    "Freigeben",
+    "Portal in der Nähe (12 yd): Werbung und automatische Einladungen gesperrt.",
+    "Klick: Sperre aufheben.",
+  })
+end)
+
+test("the lock tooltip without a position", function()
+  local w = Wow.boot({ position = "none" })
+  w:cast(11417)
+  w:hover(w:byText("Freigeben", bar(w)))
+  eq(w:tooltip(), {
+    "Freigeben",
+    "Portal gewirkt: Werbung und automatische Einladungen gesperrt.",
+    "Klick: Sperre aufheben.",
+  })
+end)
+
+test("the button returns after walking away", function()
+  local w = Wow.boot()
+  w:cast(11417)
+  ok(w:byText("Freigeben", bar(w)))
+  w:moveTo(50, 0)
+  w:advance(5)
+  ok(w:byText("Werbung", bar(w)))
+  eq(#w.sent, 0)
+end)
+
+test("a click on a stale release label posts the advert", function()
+  local w = Wow.boot({ position = "none" })
+  w:cast(11417)
+  local button = w:byText("Freigeben", bar(w))
+  -- the lock runs out between two ticker runs, the label still offers release
+  w.state.time = w.state.time + 60
+  w:click(button)
+  eq(w.sent[1], { AD, "CHANNEL", nil, 2 })
+  eq(w:textsOf(button), { "Werbung" })
+end)
+
+test("a click on a stale release label does not post while paused", function()
+  local w = Wow.boot({ position = "none" })
+  w:slash("off")
+  w:cast(11417)
+  local button = w:byText("Freigeben", bar(w))
+  w.state.time = w.state.time + 60
+  w:click(button)
+  eq(#w.sent, 0)
+  eq(w:textsOf(button), { "Werbung" })
+  eq(button.paused, true)
+end)

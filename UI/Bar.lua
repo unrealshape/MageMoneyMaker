@@ -41,6 +41,7 @@ local function Toggle(drop, panel, other)
     AnchorDropdown(drop)
     panel:Refresh()
   end
+  if not groupDrop:IsShown() then groupPanel:ReleaseTargets() end
 end
 
 local function ToggleGroup()
@@ -107,6 +108,7 @@ function Bar.Create()
   frame:SetScript("OnHide", function()
     frame:StopMovingOrSizing()
     Widgets.ClearFocus()
+    groupPanel:ReleaseTargets()
   end)
   Flat(frame, C.bg)
   if s.barPos then
@@ -159,6 +161,8 @@ function Bar.Refresh()
   requestButton.color = waiting > 0 and C.accent or nil
   Widgets.StyleButton(requestButton, false)
   if groupDrop:IsShown() then groupPanel:Refresh() end
+  -- a hidden bar keeps its list flagged as shown; the buttons must not stay over it
+  if not (frame:IsShown() and groupDrop:IsShown()) then groupPanel:ReleaseTargets() end
   if requestDrop:IsShown() then requestPanel:Refresh() end
 end
 
